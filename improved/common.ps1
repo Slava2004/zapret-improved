@@ -543,6 +543,12 @@ function Stop-Zapret([switch]$Full) {
     if ($Full) {
         foreach ($d in 'WinDivert', 'WinDivert14') {
             & sc.exe stop $d 2>&1 | Out-Null
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            while ($sw.Elapsed.TotalSeconds -lt 8) {
+                $drv = Get-Service -Name $d -ErrorAction SilentlyContinue
+                if (-not $drv -or $drv.Status -eq 'Stopped') { break }
+                Start-Sleep -Milliseconds 250
+            }
             & sc.exe delete $d 2>&1 | Out-Null
         }
     }
@@ -574,6 +580,7 @@ $script:LastStartError = ''
 
 function Start-ZapretProcess([string]$bat, [bool]$telegram) {
     $script:LastStartError = ''
+    Stop-Zapret -Full
     $root = Initialize-Junction
     Initialize-UserLists
     $winwsArgs = Get-StrategyArgs $bat $root $telegram
@@ -649,7 +656,7 @@ function Install-ZapretService([string]$bat, [bool]$telegram) {
     $root = Initialize-Junction
     Initialize-UserLists
     $winwsArgs = Get-StrategyArgs $bat $root $telegram
-    Stop-Zapret
+    Stop-Zapret -Full
     Enable-TcpTimestamps
     $exe = Join-Path $root ('bin\' + (Get-ZapretEngineName $root))
     New-Service -Name $ServiceName -BinaryPathName ('"{0}" {1}' -f $exe, $winwsArgs) -DisplayName 'zapret' `
@@ -2139,6 +2146,12 @@ function Set-ServiceRecovery {
 }
 
 function Repair-Install {
+    $state = Get-ZapretState
+    $orphaned = @(Get-Service -Name WinDivert,WinDivert14 -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' })
+    if (-not $state.ServiceRunning -and -not $state.ProcessRunning -and $orphaned.Count) {
+        Stop-Zapret -Full
+        Write-Log 'Остановлен драйвер WinDivert, оставшийся без работающего обхода'
+    }
     $s = Get-Settings
     if ($s.watchdog -and (Test-WatchdogRegistered) -and -not (Test-WatchdogHasWakeTrigger)) {
         try { Register-Watchdog ([int]$s.watchdogMinutes); Write-Log 'Сторож: теперь проверяет и после сна, и после смены сети' } catch {}

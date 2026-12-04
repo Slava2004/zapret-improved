@@ -18,10 +18,20 @@ function Say([string]$text) {
 # Сначала сама программа: новая версия может чинить и это обновление. Отдельным процессом —
 # app-update.ps1 заменяет файлы, в том числе этот скрипт и common.ps1.
 if (-not $CheckOnly -and (Get-AppUpdateSource)) {
+    $appBefore = Get-AppVersion
     $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'app-update.ps1'))
     if ($Quiet) { $a += '-Quiet' }
     if ($ProgressFile) { $a += @('-ProgressFile', $ProgressFile) }
-    & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @a | Out-Host
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    & $ps @a | Out-Host
+    if ($LASTEXITCODE -eq 0 -and (Get-AppVersion) -ne $appBefore) {
+        Say 'Программа обновлена — продолжаю уже её новым средством обновления...'
+        $a = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot 'update.ps1'))
+        if ($Quiet) { $a += '-Quiet' }
+        if ($ProgressFile) { $a += @('-ProgressFile', $ProgressFile) }
+        & $ps @a | Out-Host
+        exit $LASTEXITCODE
+    }
 }
 
 $s = Get-Settings
@@ -139,6 +149,7 @@ try {
         Copy-Item -LiteralPath $f.FullName -Destination $dst -Force
     }
     if (Test-Path -LiteralPath (Join-Path $src 'utils')) {
+        New-Item -ItemType Directory -Path (Join-Path $RealRoot 'utils') -Force | Out-Null
         foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $src 'utils') -File)) {
             $dst = Join-Path (Join-Path $RealRoot 'utils') $f.Name
             if ($f.Name -like 'check_updates*') { continue }
@@ -159,15 +170,16 @@ try {
             [void](Install-ZapretService $s.strategy ([bool]$s.telegram))
         }
         $after = @(Test-Targets $keyTargets | Where-Object { $_.Ok }).Count
-        if (-not $stratOk -or $after -lt $before) {
+        if (-not $stratOk -or ($before -ge 0 -and ($before - $after) -ge 2)) {
             if (-not $stratOk) { Say 'Вашей стратегии в новой версии нет — подбираю заново.' }
-            else { Say ('После обновления открывается хуже ({0} из {1}) — подбираю стратегию заново.' -f $after, $keyTargets.Count) }
+            else { Say ('После обновления заметно хуже ({0} из {1}) — подбираю стратегию заново.' -f $after, $keyTargets.Count) }
             # блокировка остаётся у нас: подбор запускается в этом же процессе и пройдёт под ней
             & (Join-Path $PSScriptRoot 'autopick.ps1') -Install -Quiet:$Quiet -ProgressFile $ProgressFile | Out-Null
             $s = Get-Settings
             $after = @(Test-Targets $keyTargets | Where-Object { $_.Ok }).Count
         }
-        if ($before -ge 0 -and $after -lt $before) { throw ('после обновления стало хуже: {0} из {1} вместо {2}' -f $after, $keyTargets.Count, $before) }
+        if ($before -ge 0 -and ($before - $after) -ge 2) { throw ('после обновления стало заметно хуже: {0} из {1} вместо {2}' -f $after, $keyTargets.Count, $before) }
+        if ($before -ge 0 -and $after -eq ($before - 1)) { Say 'Один сайт не ответил один раз — это может быть случайный сбой, поэтому новую версию не откатываю. Сторож проверит её позже.' }
         Say ('Готово: открывается {0} из {1}.' -f $after, $keyTargets.Count)
     }
     $result = 0
