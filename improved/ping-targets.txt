@@ -1,0 +1,13 @@
+﻿# Адреса для проверки пинга. Формат:  Группа | Название | адрес (домен или IP)
+# Можно дописать свои, например игровой сервер.
+
+Интернет | ya.ru                  | ya.ru
+Интернет | DNS Яндекса            | 77.88.8.8
+Интернет | DNS Cloudflare         | 1.1.1.1
+YouTube  | youtube.com            | www.youtube.com
+YouTube  | сервер видео           | redirector.googlevideo.com
+Discord  | discord.com            | discord.com
+Discord  | gateway.discord.gg     | gateway.discord.gg
+Telegram | сервер Telegram DC1    | 149.154.175.50
+Telegram | сервер Telegram DC2    | 149.154.167.51
+Telegram | сервер Telegram DC4    | 149.154.167.91

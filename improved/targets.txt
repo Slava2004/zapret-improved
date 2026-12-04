@@ -1,0 +1,20 @@
+﻿# Сайты, по которым автоподбор и сторож проверяют, работает ли обход.
+# Формат:  Группа | Название | Адрес
+# Со страницы должно прийти 128 КБ или она вся — так ловится и блокировка, и «зависание» на 16-20 КБ.
+# Группа «Интернет» — контрольные сайты без блокировок: если не открываются и они, значит нет интернета вообще.
+# Можно добавлять свои строки в группы YouTube / Discord / Telegram.
+
+Интернет | ya.ru                 | https://ya.ru/
+Интернет | vk.com                | https://vk.com/
+
+YouTube  | youtube.com           | https://www.youtube.com/
+YouTube  | картинка YouTube      | https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg
+YouTube  | сервер видео          | https://redirector.googlevideo.com/report_mapping?di=no
+
+Discord  | discord.com           | https://discord.com/
+Discord  | gateway.discord.gg    | https://gateway.discord.gg/
+Discord  | cdn.discordapp.com    | https://cdn.discordapp.com/embed/avatars/0.png
+
+Telegram | telegram.org          | https://telegram.org/
+Telegram | web.telegram.org      | https://web.telegram.org/k/
+Telegram | t.me                  | https://t.me/telegram

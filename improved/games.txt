@@ -1,0 +1,22 @@
+﻿# Игры для выбора в окне (плитка «Игры»). Формат как в targets.txt:  Игра | Что проверяем | Адрес
+# Проверяются серверы входа и сайты игры: сами матчи идут по UDP, их так не проверить.
+# Можно дописать свою игру — она появится в списке. Запятые в названии игры не ставьте.
+
+Roblox                  | roblox.com            | https://www.roblox.com/
+Roblox                  | сервер игры           | https://apis.roblox.com/
+Roblox                  | загрузка игры         | https://setup.rbxcdn.com/version
+Valorant                | вход Riot             | https://auth.riotgames.com/.well-known/openid-configuration
+Valorant                | playvalorant.com      | https://playvalorant.com/
+League of Legends       | вход Riot             | https://auth.riotgames.com/.well-known/openid-configuration
+League of Legends       | leagueoflegends.com   | https://www.leagueoflegends.com/
+Fortnite                | epicgames.com         | https://www.epicgames.com/
+Fortnite                | вход Epic             | https://account-public-service-prod.ol.epicgames.com/account/api/oauth/verify
+Minecraft               | minecraft.net         | https://www.minecraft.net/
+Minecraft               | вход Mojang           | https://sessionserver.mojang.com/session/minecraft/hasJoined
+Steam (CS2 и Dota 2)    | store.steampowered.com | https://store.steampowered.com/
+Steam (CS2 и Dota 2)    | steamcommunity.com    | https://steamcommunity.com/
+Battle.net (Overwatch)  | battle.net            | https://eu.battle.net/
+EA (Apex и FC)          | ea.com                | https://www.ea.com/
+EA (Apex и FC)          | вход EA               | https://accounts.ea.com/
+Genshin Impact          | hoyoverse.com         | https://www.hoyoverse.com/
+Ubisoft (Rainbow Six)   | ubisoft.com           | https://www.ubisoft.com/

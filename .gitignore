@@ -1,0 +1,9 @@
+backup/
+backup-app/
+installer/Output/
+installer/online/zapret-improved-setup.exe
+improved/settings.json*
+improved/*.log
+improved/last-autopick.txt
+improved/autopick.lock
+*.old
