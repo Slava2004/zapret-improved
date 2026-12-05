@@ -23,6 +23,11 @@ $apLock = Enter-AutopickLock
 if (-not $apLock) { Say 'Автоподбор уже идёт в другом окне.' 'Yellow'; Mark 'RESULT busy'; exit 3 }
 
 $s = Get-Settings
+if (Test-DriverRebootNeeded $s) {
+    Say '  Драйвер WinDivert занят после прежнего запуска. Перезагрузите Windows — перебирать стратегии до этого бесполезно.' 'Yellow'
+    Mark 'RESULT driver'
+    exit 6
+}
 $prev = $s.strategy
 $wasOn = $s.wantedOn
 $startPause = [string]$s.pauseReason
@@ -181,6 +186,11 @@ try {
         $title = Get-StrategyTitle $bat
         $head = '  [{0,2}/{1}] {2,-28}' -f $n, $strategies.Count, $title
         $r = Invoke-StrategyTest $bat
+        if (Test-DriverRebootNeeded (Get-Settings)) {
+            Say '  Останавливаю подбор: WinDivert занят после прежнего запуска. Нужна перезагрузка Windows.' 'Yellow'
+            Mark 'RESULT driver'
+            exit 6
+        }
         if ($null -eq $r) {
             $why = $LastStartError
             Say ($head + 'не запустилась') 'DarkYellow'

@@ -61,7 +61,7 @@ namespace ZapretImproved
 
         // настройки
         Switch sWd, sTray, sUpd, sDns;
-        LinkLabel sWdSub, sUpdSub, sOld, sFolder, sHelp;
+        LinkLabel sWdSub, sUpdSub, sUpdNotes, sOld, sFolder, sHelp, sWs, sOther;
         FlatButton sBack, sStrat, sApply, sFull, sPing, sTgUpd, sReport, sLastPick, sAv;
         Label sVer;
         LinkLabel sMore, sShare;
@@ -529,8 +529,11 @@ namespace ZapretImproved
             sWdSub.LinkClicked += delegate { PickWatchdogInterval(); };
             sTray = SettingRow(c, 54, 48, "Значок у часов при входе в Windows", true, out t);
             sUpd = SettingRow(c, 102, 54, "Обновляться раз в день", true, out t);
-            sUpdSub = Link(c, 16, 132, 350, 18, "Проверить сейчас", 12);
+            sUpdSub = Link(c, 16, 132, 258, 18, "Проверить сейчас", 12);
             sUpdSub.LinkClicked += delegate { StartTask("update", "", "Обновляю"); };
+            sUpdNotes = Link(c, 280, 132, 110, 18, "Что нового", 11);
+            sUpdNotes.TextAlign = ContentAlignment.TopRight;
+            sUpdNotes.LinkClicked += delegate { ShowUpdateNotes(); };
             sDns = SettingRow(c, 156, 54, "Защищённый DNS", false, out t);
             Lbl(c, 16, 186, 350, 18, "если провайдер подменяет адреса сайтов", Theme.F(12), Theme.Sub);
             tips.SetToolTip(sWd, "Тихо проверяет сайты; если обход упал — поднимает, если перестало открываться — сам чинит");
@@ -590,14 +593,18 @@ namespace ZapretImproved
             tips.SetToolTip(sFull, "Проверить все стратегии и выбрать лучшую");
             sFull.Click += delegate { StartRepick("full"); };
 
-            Lbl(pgSettings, 20, 426, 300, 18, "Инструменты", Theme.F(13), Theme.Sub);
+            Lbl(pgSettings, 20, 426, 220, 18, "Инструменты", Theme.F(13), Theme.Sub);
+            sWs = Link(pgSettings, 250, 426, 210, 18, "YouTube WS: авто", 12);
+            sWs.TextAlign = ContentAlignment.TopRight;
+            sWs.LinkClicked += delegate { CycleYoutubeWs(); };
+            tips.SetToolTip(sWs, "Отдельный режим для загрузки видео YouTube в Zapret 2.0. Нажмите, чтобы переключить: авто → усиленный → выключено.");
             sPing = Btn(pgSettings, 20, 448, 216, 40, "Проверить пинг", 13);
             sTgUpd = Btn(pgSettings, 244, 448, 216, 40, "Обновить прокси Telegram", 13);
             sReport = Btn(pgSettings, 20, 496, 216, 40, "Собрать отчёт", 13);
             sLastPick = Btn(pgSettings, 244, 370, 216, 40, "Итог последнего подбора", 13);
-            sAv = Btn(pgSettings, 244, 496, 216, 40, "Исключение в антивирусе", 13);
-            sAv.Click += delegate { StartTask("antivirus", "", "Добавляю исключение в антивирус"); };
-            tips.SetToolTip(sAv, "Добавит папку программы в исключения Защитника Windows и вернёт файлы обхода, если антивирус их удалил");
+            sAv = Btn(pgSettings, 244, 496, 216, 40, "Исправить обход", 13);
+            sAv.Click += delegate { StartTask("repair", "", "Исправляю обход"); };
+            tips.SetToolTip(sAv, "Очистит остатки службы и драйвера, вернёт отсутствующие файлы и сначала попробует прежнюю рабочую стратегию");
             sPing.Click += delegate { StartTask("ping", "", "Проверяю пинг"); };
             sTgUpd.Click += delegate { StartTask("tgupdate", "", "Обновляю прокси для Telegram"); };
             sReport.Click += delegate { OpenReport(); };
@@ -608,6 +615,9 @@ namespace ZapretImproved
             };
             tips.SetToolTip(sReport, "Файл на рабочий стол: журнал, итог подбора, сведения о Windows. Паролей в нём нет.");
 
+            sOther = Link(pgSettings, 20, 544, 440, 18, "Найдена другая копия программы", 12);
+            sOther.LinkClicked += delegate { ShowOtherInstall(); };
+            sOther.Visible = false;
             sOld = Link(pgSettings, 20, 566, 150, 20, "Старое меню Flowseal", 13);
             sOld.LinkClicked += delegate { Sys.OpenWith("cmd.exe", "/c \"" + Path.Combine(Paths.Root, "service.bat") + "\""); };
             sFolder = Link(pgSettings, 174, 566, 50, 20, "Папка", 13);
@@ -678,6 +688,43 @@ namespace ZapretImproved
             {
                 if ((string)e.Link.LinkData == "export") ExportSettings(); else ImportSettings();
             };
+        }
+
+        void CycleYoutubeWs()
+        {
+            if (busy) return;
+            string mode = Settings.Load().S("youtubeWs");
+            string next = mode == "auto" || mode.Length == 0 ? "ws-fake" : mode == "ws-fake" ? "disabled" : "auto";
+            StartTask("youtubews", next, "Меняю YouTube WS", true);
+        }
+
+        void ShowUpdateNotes()
+        {
+            Settings s = Settings.Load();
+            StringBuilder text = new StringBuilder();
+            string app = s.S("appReleaseNotes"), zap = s.S("zapretReleaseNotes");
+            if (app.Length > 0) text.Append("Программа ").Append(Program.Version).Append(":\n").Append(app);
+            if (zap.Length > 0)
+            {
+                if (text.Length > 0) text.Append("\n\n");
+                text.Append("Zapret ").Append(zapretVersion).Append(":\n").Append(zap);
+            }
+            if (text.Length == 0) text.Append("Описание появится после следующей проверки обновлений.");
+            string shown = text.ToString();
+            if (shown.Length > 7000) shown = shown.Substring(0, 7000) + "\n\n…";
+            MessageBox.Show(this, shown, "Что нового", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
+        void ShowOtherInstall()
+        {
+            string all = Settings.Load().S("otherInstalls");
+            if (all.Length == 0) return;
+            string other = all.Split('|')[0];
+            DialogResult r = MessageBox.Show(this,
+                "Найдена другая копия:\n" + other + "\n\nПеренести из неё стратегию, выбранные сайты и свои списки в эту копию?\n\nСтарая папка не удаляется. Да — перенести, Нет — оставить текущие настройки.",
+                "Другая копия программы", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+            if (r == DialogResult.Yes) StartTask("migrate", other, "Переношу настройки другой копии", true);
+            else if (r == DialogResult.No) StartTask("dismissother", "", "Оставляю эту копию", true);
         }
 
         // ---------- перенос на другой компьютер ----------
@@ -1330,7 +1377,7 @@ namespace ZapretImproved
         {
             busy = b;
             foreach (Control c in new Control[] { swMain, tYt, tDc, tTg, tGames, btnCheck, btnRepick, btnSite, txtSite, lnkReport, lnkTg,
-                                                  sWd, sTray, sUpd, sDns, sWdSub, sUpdSub, sStrat, sApply, sFull, sPing, sTgUpd, sReport, sAv, lblPing, mSave, sShare })
+                                                  sWd, sTray, sUpd, sDns, sWdSub, sUpdSub, sUpdNotes, sWs, sOther, sStrat, sApply, sFull, sPing, sTgUpd, sReport, sAv, lblPing, mSave, sShare })
                 c.Enabled = !b;
             foreach (ToolStripItem m in new ToolStripItem[] { tToggle, tPause, tCheck, tRepick }) m.Enabled = !b;
             if (b)
@@ -1392,6 +1439,12 @@ namespace ZapretImproved
                     lblBig.Text = "Вручную"; lblBig.ForeColor = Theme.Amber;
                     lblSub.Text = "Запущен из general*.bat";
                     tips.SetToolTip(lblSub, "Нажмите переключатель, чтобы выключить, затем включите снова — тогда обходом можно управлять отсюда.");
+                }
+                else if (s.B("driverStuck", false))
+                {
+                    lblBig.Text = "Нужна перезагрузка"; lblBig.ForeColor = Theme.Amber;
+                    lblSub.Text = "Драйвер занят · после неё нажмите «Исправить обход»";
+                    tips.SetToolTip(lblSub, "Автоподбор остановлен: при занятом драйвере ни одна стратегия не запустится.");
                 }
                 else if (paused)
                 {
@@ -1481,10 +1534,18 @@ namespace ZapretImproved
                 sDns.Checked = s.B("dnsSecure", false);
                 string latest = s.S("latestKnown");
                 string appLatest = s.S("appLatestKnown");
-                string upd = appLatest.Length > 0 && Sys.CompareVersion(appLatest, Program.Version) > 0 ? "Обновить программу до " + appLatest
-                    : latest.Length > 0 && Sys.CompareVersion(latest, zapretVersion) > 0 ? "Обновить запрет до " + latest : "Проверить сейчас";
-                sUpdSub.Text = upd + " · версия " + zapretVersion;
+                bool appNew = appLatest.Length > 0 && Sys.CompareVersion(appLatest, Program.Version) > 0;
+                bool zapNew = latest.Length > 0 && Sys.CompareVersion(latest, zapretVersion) > 0;
+                string upd = appNew && zapNew ? "Обновить программу и Zapret"
+                    : appNew ? "Программа " + Program.Version + " → " + appLatest
+                    : zapNew ? "Zapret " + zapretVersion + " → " + latest : "Проверить сейчас";
+                sUpdSub.Text = upd;
                 sUpdSub.LinkArea = new LinkArea(0, upd.Length);
+                sUpdNotes.Visible = s.S("appReleaseNotes").Length > 0 || s.S("zapretReleaseNotes").Length > 0;
+                tips.SetToolTip(sUpdSub, "Программа " + Program.Version + " · Zapret " + zapretVersion + ". Нажмите, чтобы проверить и установить обновления.");
+                string ws = s.S("youtubeWs");
+                sWs.Text = ws == "ws-fake" ? "YouTube WS: усиленный" : ws == "disabled" ? "YouTube WS: выключен" : "YouTube WS: авто";
+                sOther.Visible = s.S("otherInstalls").Length > 0;
                 sVer.Text = "Запрет " + zapretVersion;
                 tips.SetToolTip(sVer, "Сборка zapret-discord-youtube " + zapretVersion + " (Flowseal) · программа «Улучшенный запрет» " + Program.Version);
                 tOpenSite.Text = s.B("checkYouTube", true) ? "Открыть YouTube" : "Открыть Discord";
@@ -1674,7 +1735,7 @@ namespace ZapretImproved
                 }
                 return;
             }
-            if ((taskAction == "autopick" || taskAction == "on" || taskAction == "apply" || taskAction == "sharecode" || taskAction == "importcfg") && result.Length > 0 && result != "ok" && result != "partial")
+            if ((taskAction == "autopick" || taskAction == "on" || taskAction == "apply" || taskAction == "sharecode" || taskAction == "importcfg" || taskAction == "repair") && result.Length > 0 && result != "ok" && result != "partial")
                 ShowResult(ok);   // не получилось — понятный экран, как в мастере
             else if (taskFromSettings && !ok && !taskAuto) ShowPage(pgMain);   // ошибка переключателя — видна в журнале на главном экране
             else if (taskAction == "check" && verdict.Length > 0) ShowVerdict();
@@ -1852,6 +1913,11 @@ namespace ZapretImproved
                     SetDone("warn", "Мешает другая программа", null,
                         "Сейчас работает:\n" + string.Join("\n", list.ToArray()) + "\n\nВыключите её, иначе программа подберёт неверный способ. Потом нажмите «Проверить снова».",
                         "Проверить снова", delegate { StartWizard(false); }, "Продолжить всё равно", delegate { StartWizard(true); }, null, null, null);
+                    break;
+                case "driver":
+                    SetDone("warn", "Нужна перезагрузка Windows", null,
+                        "Драйвер WinDivert занят после прежнего запуска. Перебирать стратегии бесполезно: ни одна не запустится.\n\nПерезагрузите компьютер, затем нажмите «Исправить обход» — программа вернёт прежнюю рабочую стратегию.",
+                        "Исправить обход", delegate { GoMain(); StartTask("repair", "", "Исправляю обход"); }, "Закрыть", GoMain, null, null, null);
                     break;
                 case "nofiles":
                 case "nostart":

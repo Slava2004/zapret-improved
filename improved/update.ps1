@@ -89,6 +89,7 @@ try {
     Say 'Скачиваю новую версию с GitHub...'
     # контрольная сумма берётся у GitHub: подменённый по дороге архив не будет установлен
     $asset = Get-GithubAsset 'Flowseal/zapret-discord-youtube' $remote ('zapret-discord-youtube-{0}.zip' -f $remote)
+    $s = Get-Settings; $s.zapretReleaseNotes = [string]$asset.Notes; Save-Settings $s
     Save-VerifiedDownload $asset $zip 300
     Say 'Архив совпадает с оригиналом на GitHub (SHA-256).'
     Add-Type -AssemblyName System.IO.Compression.FileSystem

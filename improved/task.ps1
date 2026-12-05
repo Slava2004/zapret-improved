@@ -372,6 +372,11 @@ function Turn-On($s) {
         P '##RESULT nofiles'
         return $false
     }
+    if (Test-DriverRebootNeeded $s) {
+        P 'Драйвер WinDivert занят после прежнего запуска. Перезагрузите Windows, затем включите обход снова.'
+        P '##RESULT driver'
+        return $false
+    }
     if (-not $s.strategy) {
         P 'Стратегия ещё не выбрана — сначала подберу её автоматически.'
         & (Join-Path $PSScriptRoot 'autopick.ps1') -Install -Fast -ProgressFile $Out | Out-Null
@@ -389,7 +394,7 @@ function Turn-On($s) {
     Write-Log ('Ошибка: служба со стратегией {0} не запустилась' -f (Get-StrategyTitle $s.strategy))
     if ($LastStartError) { P ('Служба не запустилась: {0}.' -f $LastStartError); P ('##WHY ' + $LastStartError) }
     else { P 'Служба не запустилась. Чаще всего помогает перезагрузка компьютера. Можно также подобрать стратегию заново.' }
-    P '##RESULT servicefail'
+    if ((Get-Settings).driverStuck) { P '##RESULT driver' } else { P '##RESULT servicefail' }
     return $false
 }
 
@@ -735,7 +740,56 @@ try {
             & (Join-Path $PSScriptRoot 'update.ps1') -ProgressFile $Out | Out-Null
             if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 10) { $ok = $false }
         }
-        'repair'   { Repair-Install }
+        'youtubews' {
+            if (@('auto', 'disabled', 'ws-fake') -notcontains $Arg) { throw 'Неизвестный режим YouTube WS' }
+            if ((Get-ZapretEngineName) -ne 'winws2.exe') { P 'YouTube WS появится после обновления Zapret до версии 2.0.0.'; $ok = $false; break }
+            $s.youtubeWs = $Arg; Save-Settings $s
+            $title = switch ($Arg) { 'auto' { 'автоматически' } 'disabled' { 'выключен' } 'ws-fake' { 'усиленный режим' } }
+            Write-Log ('YouTube WS: ' + $title)
+            P ('YouTube WS: {0}. Обход перезапускается с новой настройкой.' -f $title)
+            $ok = Restart-IfOn $s
+        }
+        'dismissother' {
+            $s.ignoreOtherInstalls = $true; $s.otherInstalls = ''; Save-Settings $s
+            P 'Эта копия оставлена с текущими настройками. Другую папку не запускайте одновременно с ней.'
+        }
+        'migrate' {
+            $other = Normalize-Path $Arg
+            if (-not $other -or $other -ieq (Normalize-Path $RealRoot) -or -not (Test-Path -LiteralPath (Join-Path $other 'improved\settings.json'))) { throw 'Папка другой установки не найдена' }
+            $j = [IO.File]::ReadAllText((Join-Path $other 'improved\settings.json'), [Text.Encoding]::UTF8) | ConvertFrom-Json
+            P ('Переношу стратегию, выбранные сайты и свои списки из {0}...' -f $other)
+            Stop-Zapret -Full
+            foreach ($name in 'list-general-user.txt', 'list-exclude-user.txt', 'ipset-exclude-user.txt') {
+                $src = Join-Path $other ('lists\' + $name)
+                if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination (Join-Path $RealRoot ('lists\' + $name)) -Force }
+            }
+            foreach ($key in 'strategy', 'telegram', 'wantedOn', 'checkYouTube', 'checkDiscord', 'games', 'gameList', 'youtubeWs', 'netRemember', 'netStrategies') {
+                if ($j.PSObject.Properties.Name -contains $key -and $null -ne $j.$key) { $s[$key] = $j.$key }
+            }
+            $s.ignoreOtherInstalls = $true; $s.otherInstalls = ''
+            Save-Settings $s
+            [void](Initialize-Junction)
+            [void](Register-LaunchTask)
+            if ($s.watchdog) { Register-Watchdog ([int]$s.watchdogMinutes) }
+            if ($s.autoUpdate) { Register-AutoUpdate }
+            if (Test-TrayAutostart) { Register-TrayAutostart }
+            Write-Log ('Настройки перенесены из другой копии: ' + $other)
+            P 'Готово. Старая папка сохранена и не удаляется — не запускайте её одновременно с этой.'
+            if ($s.wantedOn -and $s.strategy) { $ok = Turn-On $s }
+        }
+        'repair'   {
+            $ok = Repair-Zapret { param($t) P $t }
+            $s = Get-Settings
+            if (-not $ok -and -not $s.driverStuck -and $s.wantedOn) {
+                & (Join-Path $PSScriptRoot 'autopick.ps1') -Install -Fast -ProgressFile $Out | Out-Null
+                $ok = (Get-ZapretState).ServiceRunning
+            } elseif ($ok -and $s.wantedOn -and -not $s.strategy) {
+                & (Join-Path $PSScriptRoot 'autopick.ps1') -Install -Fast -ProgressFile $Out | Out-Null
+                $ok = (Get-ZapretState).ServiceRunning
+            }
+            if ((Get-Settings).driverStuck) { P '##RESULT driver' }
+            elseif ($ok -and -not $s.wantedOn) { P 'Остатки службы и драйвера очищены. Обход оставлен выключенным.' }
+        }
         'antivirus' {
             # кнопка «Исключение в антивирусе» / «Вернуть файлы»
             $had = @(Get-MissingCoreFiles).Count -gt 0
@@ -750,6 +804,10 @@ try {
             # при открытии окна: ссылка C:\zapret-improved, файлы своих списков, донастройка прежней установки
             [void](Initialize-Junction)
             Initialize-UserLists
+            if (-not $s.ignoreOtherInstalls) {
+                $other = @(Get-OtherInstallRoots)
+                if (($other -join '|') -ne $s.otherInstalls) { $s.otherInstalls = ($other -join '|'); Save-Settings $s }
+            }
             if (Test-InstallNeedsRepair) { Repair-Install }
         }
         'watchdog' {

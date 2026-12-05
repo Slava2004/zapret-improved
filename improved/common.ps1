@@ -100,6 +100,12 @@ function Get-Settings {
         statSent        = ''       # что и когда последний раз сообщили в статистику (стратегия|дата)
         reportName      = ''       # как подписывать отчёт (имя, которое человек ввёл сам)
         vpnOverride     = $false   # обход включили вручную при работающем VPN — не ставить на паузу, пока VPN не выключат
+        driverStuck     = $false   # WinDivert занят после прежнего запуска: до перезагрузки не перебирать стратегии
+        youtubeWs       = 'auto'   # auto, disabled или ws-fake (усиленный режим для видео)
+        otherInstalls   = ''       # другие найденные копии программы (пути через |)
+        ignoreOtherInstalls = $false
+        appReleaseNotes = ''
+        zapretReleaseNotes = ''
     }
     $j = Read-SettingsFile
     if ($j) {
@@ -218,6 +224,30 @@ function Find-ZapretPackage([string]$root) {
         }
     }
     return $null
+}
+
+function Get-OtherInstallRoots {
+    $candidates = New-Object System.Collections.ArrayList
+    foreach ($key in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\ZapretImproved',
+                     'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{6B0E4C2A-7F1D-4B8E-9C33-2A5D7E1F9A10}_is1') {
+        try { $p = (Get-ItemProperty -Path $key -Name InstallLocation -ErrorAction Stop).InstallLocation; if ($p) { [void]$candidates.Add([string]$p) } } catch {}
+    }
+    try {
+        $j = Get-Item -LiteralPath $JunctionPath -Force -ErrorAction Stop
+        if (@($j.Target)[0]) { [void]$candidates.Add([string]@($j.Target)[0]) }
+    } catch {}
+    try {
+        foreach ($d in @(Get-ChildItem -LiteralPath (Split-Path -Parent $RealRoot) -Directory -ErrorAction Stop)) {
+            if (Test-Path -LiteralPath (Join-Path $d.FullName 'improved\common.ps1')) { [void]$candidates.Add($d.FullName) }
+        }
+    } catch {}
+    try { [void]$candidates.Add((Join-Path $env:ProgramFiles 'Улучшенный запрет')) } catch {}
+    $result = New-Object System.Collections.ArrayList
+    foreach ($p in $candidates) {
+        $n = Normalize-Path $p
+        if ($n -and $n -ine (Normalize-Path $RealRoot) -and (Test-Path -LiteralPath (Join-Path $n 'improved\common.ps1')) -and -not $result.Contains($n)) { [void]$result.Add($n) }
+    }
+    return @($result)
 }
 
 # winws плохо переносит кириллицу и пробелы в путях, поэтому работаем через
@@ -463,6 +493,8 @@ function Get-YoutubeWsConfig([string]$root) {
         $line = @(Get-Content -LiteralPath $file -ErrorAction Stop | Where-Object { $_ -match '^mode=(disabled|ws-fake|ws-disorder2?)$' } | Select-Object -First 1)
         if ($line) { $mode = ($line -split '=', 2)[1] }
     } catch {}
+    $configured = [string](Get-Settings).youtubeWs
+    if ($configured -eq 'disabled' -or $configured -eq 'ws-fake') { $mode = $configured }
     if ($mode -eq 'disabled') { return [pscustomobject]@{ Options = ''; Profile = '' } }
     $actions = switch ($mode) {
         'ws-fake' { '--lua-desync=fake:blob=gz:tcp_seq=-10000:tcp_ack=-66000:ip_id=zero:repeats=5 --lua-desync=multidisorder:pos=1,midsld:ip_id=zero'; break }
@@ -588,6 +620,12 @@ function Start-ZapretProcess([string]$bat, [bool]$telegram) {
     if (-not $p) { return $null }
     if (-not (Wait-WinwsReady $p.Proc)) {
         $script:LastStartError = Get-WinwsError $p
+        if (Test-WinwsDriverStuck $script:LastStartError) {
+            $settings = Get-Settings
+            $wasStuck = [bool]$settings.driverStuck
+            $settings.driverStuck = $true; $settings.watchdogState = 'driver'; Save-Settings $settings
+            if (-not $wasStuck) { Add-Notice 'Драйвер WinDivert занят после прежнего запуска. Перезагрузите Windows — автоподбор до этого остановлен.' }
+        }
         return $null
     }
     return $p.Proc
@@ -622,11 +660,25 @@ function Get-WinwsError($p) {
     return (Get-WinwsErrorText $last)
 }
 
+function Test-WinwsDriverStuck([string]$raw) {
+    return ($raw -match '(?i)object is referenced by other objects|объект не может быть удален.*ссылаются')
+}
+
+function Test-DriverRebootNeeded($s) {
+    if (-not $s.driverStuck) { return $false }
+    $running = @(Get-Service -Name WinDivert,WinDivert14 -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' })
+    if ($running.Count -and -not (Get-ZapretState).ServiceRunning) { return $true }
+    $x = Get-Settings
+    if ($x.driverStuck) { $x.driverStuck = $false; $x.watchdogState = ''; Save-Settings $x }
+    return $false
+}
+
 # Ошибка winws/WinDivert простыми словами + исходный текст (для журнала и отчёта).
 function Get-WinwsErrorText([string]$raw) {
     if (-not $raw) { return '' }
     $why = 'обход сразу завершился'
-    if ($raw -match '(?i)error\s*577|signature|подпис') { $why = 'Windows не пустила драйвер WinDivert (проверка подписи: Secure Boot, «Целостность памяти» или антивирус)' }
+    if (Test-WinwsDriverStuck $raw) { $why = 'драйвер WinDivert занят после прежнего запуска — перезагрузите Windows, подбор стратегий пока не поможет' }
+    elseif ($raw -match '(?i)error\s*577|signature|подпис') { $why = 'Windows не пустила драйвер WinDivert (проверка подписи: Secure Boot, «Целостность памяти» или антивирус)' }
     elseif ($raw -match '(?i)error\s*1275|blocked|заблокир') { $why = 'драйвер WinDivert заблокирован (часто антивирусом или политикой)' }
     elseif ($raw -match '(?i)error\s*5\b|access.*denied|отказано') { $why = 'нет доступа к драйверу WinDivert: нужен запуск от администратора или его держит другая программа' }
     elseif ($raw -match '(?i)error\s*2\b|cannot find|not found|не удается найти|не найден') { $why = 'не найден файл обхода (возможно, его удалил антивирус)' }
@@ -674,6 +726,14 @@ function Install-ZapretService([string]$bat, [bool]$telegram) {
     if (-not $ok) {
         $script:LastStartError = Get-ServiceStartError $bat $telegram
         if ($script:LastStartError) { Write-Log ('Почему не запустилась служба: ' + $script:LastStartError) }
+    }
+    $settings = Get-Settings
+    if (Test-WinwsDriverStuck $script:LastStartError) {
+        $wasStuck = [bool]$settings.driverStuck
+        $settings.driverStuck = $true; $settings.watchdogState = 'driver'; Save-Settings $settings
+        if (-not $wasStuck) { Add-Notice 'Драйвер WinDivert занят после прежнего запуска. Перезагрузите Windows — автоподбор до этого остановлен.' }
+    } elseif ($ok -and $settings.driverStuck) {
+        $settings.driverStuck = $false; $settings.watchdogState = ''; Save-Settings $settings
     }
     return $ok
 }
@@ -2224,7 +2284,7 @@ function Get-GithubAsset([string]$repo, [string]$tag, [string]$name) {
     $sha = ''
     if ($a.PSObject.Properties.Name -contains 'digest' -and ([string]$a.digest) -match '^sha256:([0-9a-fA-F]{64})$') { $sha = $Matches[1].ToLower() }
     if (-not $sha) { throw ('GitHub не сообщил контрольную сумму файла {0} — без неё ставить его небезопасно' -f $name) }
-    return [pscustomobject]@{ Url = $a.browser_download_url; Sha256 = $sha; Size = [int64]$a.size; Tag = [string]$rel.tag_name; Name = $name }
+    return [pscustomobject]@{ Url = $a.browser_download_url; Sha256 = $sha; Size = [int64]$a.size; Tag = [string]$rel.tag_name; Name = $name; Notes = [string]$rel.body; HtmlUrl = [string]$rel.html_url }
 }
 
 # Скачать файл и сверить SHA-256. При несовпадении файл удаляется и выбрасывается ошибка.
@@ -2462,6 +2522,36 @@ function Get-MissingCoreFiles {
     $files = @(('bin\' + $engine), 'bin\WinDivert.dll', 'bin\WinDivert64.sys', 'bin\cygwin1.dll')
     if ($engine -eq 'winws2.exe') { $files += @('lua\blobs.lua', 'lua\zapret-lib.lua', 'lua\zapret-antidpi.lua') }
     return @($files | Where-Object { -not (Test-Path -LiteralPath (Join-Path $RealRoot $_)) })
+}
+
+function Repair-Zapret([scriptblock]$say) {
+    if (-not $say) { $say = { param($t) } }
+    $s = Get-Settings
+    $s.driverStuck = $false
+    Save-Settings $s
+    & $say 'Удаляю остатки прежней службы и останавливаю драйвер...'
+    Stop-Zapret -Full
+    $state = Get-ZapretState
+    $left = @(Get-Service -Name WinDivert,WinDivert14 -ErrorAction SilentlyContinue | Where-Object { $_.Status -eq 'Running' })
+    if ($left.Count -and -not $state.ProcessRunning) {
+        $s.driverStuck = $true; $s.watchdogState = 'driver'; Save-Settings $s
+        & $say 'Драйвер не отпускает старый фильтр. Перезагрузите Windows и нажмите «Исправить обход» ещё раз.'
+        return $false
+    }
+    $missing = @(Get-MissingCoreFiles)
+    if ($missing.Count) {
+        & $say ('Возвращаю отсутствующие файлы: {0}.' -f ($missing -join ', '))
+        [void](Restore-ZapretFiles $say)
+    }
+    $s = Get-Settings
+    if ($s.wantedOn -and $s.strategy) {
+        & $say ('Возвращаю прежнюю стратегию: {0}.' -f (Get-StrategyTitle $s.strategy))
+        if (Install-ZapretService $s.strategy ([bool]$s.telegram)) { & $say 'Прежняя стратегия снова работает.'; return $true }
+        if ((Get-Settings).driverStuck) { & $say 'Драйвер занят после прежнего запуска. Нужна перезагрузка Windows.'; return $false }
+        & $say 'Прежняя стратегия не запустилась — попробую подобрать другую.'
+        return $false
+    }
+    return $true
 }
 
 # Скачать сборку Flowseal той же версии и вернуть папку bin. Возвращает, сколько файлов восстановлено.

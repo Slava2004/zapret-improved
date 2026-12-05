@@ -15,8 +15,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Улучшенный запрет")]
 [assembly: AssemblyProduct("Улучшенный запрет")]
 [assembly: AssemblyDescription("Обход блокировок YouTube, Discord и Telegram (на основе zapret)")]
-[assembly: AssemblyVersion("2.6.2.0")]
-[assembly: AssemblyFileVersion("2.6.2.0")]
+[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyFileVersion("2.7.0.0")]
 
 namespace ZapretImproved
 {

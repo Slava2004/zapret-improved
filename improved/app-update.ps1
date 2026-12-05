@@ -36,6 +36,7 @@ if (-not (Test-VersionString $remote)) {
     exit 4
 }
 $s.appLatestKnown = $remote
+$s.appReleaseNotes = [string]$asset.Notes
 Save-Settings $s
 
 if ((Compare-ZapretVersion $remote $local) -le 0) {
