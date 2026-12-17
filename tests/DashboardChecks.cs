@@ -16,6 +16,7 @@ namespace ZapretImproved
             BuildMain();
             BuildHistory();
             BuildSystemPage();
+            BuildSettings();
         }
 
         internal static void TestLayout(string output)
@@ -30,6 +31,40 @@ namespace ZapretImproved
 
         void RenderTest(string output)
         {
+            Controls.Remove(pgSettings);
+            using (pgSettings)
+            {
+                pgSettings.Visible = true;
+                pgSettings.CreateControl();
+                currentStrategy.Text = "FAKE TLS AUTO";
+                watchSummary.Text = "Проверка каждые 10 мин";
+                sStrat.Text = "FAKE TLS AUTO (сейчас)";
+                sWdSub.Text = "Интервал · 10 мин ▾";
+                sUpdSub.Text = "Обновления и восстановление";
+                sUpdNotes.Visible = sOther.Visible = true;
+                sVer.Text = "Запрет 2.0.0";
+                sTray.Checked = sWd.Checked = sUpd.Checked = mNotices.Checked = mNet.Checked = true;
+                mNetSub.Text = "Сохранять отдельную стратегию для каждой сети";
+                mStatsSub.Text = "Недоступно без сервера статистики";
+                mGen.Text = "example.org";
+                mHint.Text = "Обход перезапустится на пару секунд";
+                for (int i = 0; i <= settingsPages.Length; i++)
+                {
+                    int n = i % settingsPages.Length;
+                    SelectSettings(n);
+                    for (int j = 0; j < settingsPages.Length; j++)
+                        if (settingsPages[j].Visible != (j == n))
+                            throw new Exception("Wrong settings panel");
+                    if (!settingsPages[n].Visible || mGen.Text != "example.org" ||
+                        ((n == 0 || n == 3) && (!sUpdNotes.Visible || sUpdNotes.Bounds.IntersectsWith(sUpd.Bounds))))
+                        throw new Exception("Settings navigation or layout");
+                    using (var bmp = new Bitmap(pgSettings.Width, pgSettings.Height))
+                    {
+                        pgSettings.DrawToBitmap(bmp, pgSettings.ClientRectangle);
+                        bmp.Save(Path.Combine(output, "settings-" + n + "-" + S(100) + ".png"));
+                    }
+                }
+            }
             var first = DateTime.Today.AddDays(-6);
             var samples = new List<KeyValuePair<DateTime,string>>();
             for (int i = 0; i < 28; i++)

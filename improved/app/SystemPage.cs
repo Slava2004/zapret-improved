@@ -21,7 +21,7 @@ namespace ZapretImproved
             back.Glyph = Glyph.Back;
             back.ForeColor = Theme.Icon;
             back.AccessibleName = "К обзору";
-            back.Click += delegate { ShowPage(pgMain); RefreshStatus(false); };
+            back.Click += delegate { CloseSystemPage(); };
             Lbl(pgSystem, 54, 12, 380, 26, "Обновления и восстановление", Theme.FB(16), Theme.Text);
             Card info = NewCard(pgSystem, 20, 58, 440, 158);
             appInfo = Lbl(info, 16, 12, 408, 46, "", Theme.F(14), Theme.Text);
@@ -91,6 +91,15 @@ namespace ZapretImproved
                 (check.HasValue ? "Проверено  " + check.Value.ToString("dd.MM.yyyy  HH:mm") : "Нет данных о проверке");
         }
 
+        bool systemFromSettings;
+
+        void CloseSystemPage()
+        {
+            ShowPage(systemFromSettings ? pgSettings : pgMain);
+            RefreshStatus(false);
+            if (systemFromSettings) sUpdSub.Focus();
+        }
+
         void OpenSystemPage()
         {
             if (busy) return;
@@ -113,6 +122,7 @@ namespace ZapretImproved
                 if (files.Length > 0) copies.SelectedIndex = 0;
             }
             catch { copyInfo.Text = "Не удалось открыть папку снимков."; }
+            systemFromSettings = pgSettings.Visible;
             ShowPage(pgSystem);
         }
     }

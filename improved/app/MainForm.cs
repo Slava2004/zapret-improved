@@ -23,7 +23,7 @@ namespace ZapretImproved
         bool allowShow;
 
         // страницы
-        Panel pgMain, pgWelcome, pgProgress, pgDone, pgSettings, pgMore, pgHistory;
+        Panel pgMain, pgWelcome, pgProgress, pgDone, pgSettings, pgHistory;
 
         // главный экран
         Card card;
@@ -66,12 +66,12 @@ namespace ZapretImproved
         LinkLabel sWdSub, sUpdSub, sUpdNotes, sOld, sFolder, sHelp, sWs, sOther;
         FlatButton sBack, sStrat, sApply, sFull, sPing, sTgUpd, sReport, sLastPick, sAv;
         Label sVer;
-        LinkLabel sMore, sShare;
+        LinkLabel sShare;
 
-        // ещё настройки и свои списки сайтов
+        // сетевые параметры и списки сайтов
         Switch mVpn, mNet, mNotices, mStats;
         LinkLabel mNetSub;
-        FlatButton mBack, mSave;
+        FlatButton mSave;
         TextBox mGen, mExcl;
         Label mHint, mStatsSub;
         List<string> strategies = new List<string>();
@@ -141,7 +141,6 @@ namespace ZapretImproved
             BuildProgress();
             BuildDone();
             BuildSettings();
-            BuildMore();
             BuildHistory();
             BuildSystemPage();
             BuildTray();
@@ -469,203 +468,6 @@ namespace ZapretImproved
             dBtn1.Click += delegate { if (dAct1 != null) dAct1(); };
             dBtn2.Click += delegate { if (dAct2 != null) dAct2(); };
         }
-
-        Switch SettingRow(Card parent, int y, int h, string title, bool sep, out Label titleLbl)
-        {
-            titleLbl = Lbl(parent, 16, h > 50 ? y + 8 : y + 14, 330, 20, title, Theme.F(14), Theme.Text);
-            Switch sw = Place(parent, new Switch(), 380, y + (h - 24) / 2, 44, 24);
-            sw.AccessibleName = title;
-            if (sep)
-            {
-                Panel line = new Panel();
-                line.BackColor = Theme.Sep;
-                Place(parent, line, 0, y + h - 1, 440, 1);
-            }
-            return sw;
-        }
-
-        void BuildSettings()
-        {
-            pgSettings = NewPage();
-            sBack = Btn(pgSettings, 8, 4, 40, 40, "", 14);
-            sBack.Fill = Color.Transparent; sBack.Glyph = Glyph.Back; sBack.ForeColor = Theme.Icon;
-            sBack.AccessibleName = "Назад";
-            sBack.Click += delegate { ShowPage(pgMain); RefreshStatus(false); };
-            Lbl(pgSettings, 54, 12, 300, 24, "Настройки", Theme.FB(15), Theme.Text);
-
-            Lbl(pgSettings, 20, 52, 260, 18, "Работа без меня", Theme.F(13), Theme.Sub);
-            sMore = Link(pgSettings, 280, 52, 180, 18, "Ещё настройки ›", 13);
-            sMore.TextAlign = ContentAlignment.TopRight;
-            sMore.LinkClicked += delegate { OpenMore(); };
-            tips.SetToolTip(sMore, "Пауза на время VPN, свой способ для каждой сети, уведомления, свои сайты и исключения");
-            Card c = NewCard(pgSettings, 20, 74, 440, 210);
-            Label t;
-            sWd = SettingRow(c, 0, 54, "Сторож", true, out t);
-            sWdSub = Link(c, 16, 30, 350, 18, "", 12);
-            sWdSub.LinkClicked += delegate { PickWatchdogInterval(); };
-            sTray = SettingRow(c, 54, 48, "Значок у часов при входе в Windows", true, out t);
-            sUpd = SettingRow(c, 102, 54, "Обновляться раз в день", true, out t);
-            sUpdSub = Link(c, 16, 132, 258, 18, "Проверить сейчас", 12);
-            sUpdSub.LinkClicked += delegate { OpenSystemPage(); };
-            sUpdNotes = Link(c, 280, 132, 110, 18, "Что нового", 11);
-            sUpdNotes.TextAlign = ContentAlignment.TopRight;
-            sUpdNotes.LinkClicked += delegate { ShowUpdateNotes(); };
-            sDns = SettingRow(c, 156, 54, "Защищённый DNS", false, out t);
-            Lbl(c, 16, 186, 350, 18, "если провайдер подменяет адреса сайтов", Theme.F(12), Theme.Sub);
-            tips.SetToolTip(sWd, "Тихо проверяет сайты; если обход упал — поднимает, если перестало открываться — сам чинит");
-            tips.SetToolTip(sUpd, "Раз в день проверяет новые версии программы и сборки Flowseal и ставит их. Если что-то пойдёт не так — вернёт прежнюю.");
-            tips.SetToolTip(sDns, "DNS Cloudflare и Google с шифрованием (в Windows 11). При выключении вернутся прежние настройки.");
-            tips.SetToolTip(sTray, "Окно будет стартовать свёрнутым к часам. Сам обход включается и без него.");
-
-            sWd.Click += delegate
-            {
-                bool on = !sWd.Checked;
-                sWd.Checked = on;
-                StartTask("watchdog", on ? wdMinutes.ToString() : "0", on ? "Включаю сторожа" : "Выключаю сторожа", true);
-            };
-            sTray.Click += delegate
-            {
-                bool on = !sTray.Checked;
-                sTray.Checked = on;
-                StartTask("tray", on ? "1" : "0", on ? "Включаю значок у часов" : "Выключаю значок у часов", true);
-            };
-            sUpd.Click += delegate
-            {
-                bool on = !sUpd.Checked;
-                sUpd.Checked = on;
-                StartTask("autoupdate", on ? "1" : "0", on ? "Включаю автообновление" : "Выключаю автообновление", true);
-            };
-            sDns.Click += delegate
-            {
-                bool on = !sDns.Checked;
-                StartTask("dns", on ? "1" : "0", on ? "Включаю защищённый DNS" : "Выключаю защищённый DNS");
-            };
-
-            Lbl(pgSettings, 20, 300, 230, 18, "Стратегия (для опытных)", Theme.F(13), Theme.Sub);
-            sShare = Link(pgSettings, 250, 300, 210, 18, "", 13);
-            sShare.TextAlign = ContentAlignment.TopRight;
-            sShare.Text = "Поделиться · Вставить код";
-            sShare.Links.Clear();
-            sShare.Links.Add(0, "Поделиться".Length, "share");
-            sShare.Links.Add("Поделиться · ".Length, "Вставить код".Length, "paste");
-            sShare.LinkClicked += delegate (object o, LinkLabelLinkClickedEventArgs e)
-            {
-                if ((string)e.Link.LinkData == "share") ShareCode(); else PasteCode();
-            };
-            tips.SetToolTip(sShare, "Код «стратегия + настройки»: если у друга тот же провайдер, ему не нужен подбор");
-            sStrat = FlatButton.Outline("");
-            sStrat.LeftText = true; sStrat.Glyph = Glyph.Chevron; sStrat.Fill = Theme.Panel; sStrat.FillHover = Theme.Btn;
-            sStrat.AccessibleName = "Стратегия";
-            Place(pgSettings, sStrat, 20, 322, 330, 40);
-            sStrat.Click += delegate { PickStrategy(); };
-            sApply = Btn(pgSettings, 358, 322, 102, 40, "Применить", 14);
-            sApply.Click += delegate
-            {
-                if (pickedStrategy.Length == 0) return;
-                StartTask("apply", pickedStrategy, "Включаю стратегию " + Sys.StrategyShort(pickedStrategy));
-            };
-            sFull = FlatButton.Outline("Полный подбор (~5 мин)");
-            Place(pgSettings, sFull, 20, 370, 216, 40);
-            tips.SetToolTip(sFull, "Проверить все стратегии и выбрать лучшую");
-            sFull.Click += delegate { StartRepick("full"); };
-
-            Lbl(pgSettings, 20, 426, 220, 18, "Инструменты", Theme.F(13), Theme.Sub);
-            sWs = Link(pgSettings, 250, 426, 210, 18, "YouTube WS: авто", 12);
-            sWs.TextAlign = ContentAlignment.TopRight;
-            sWs.LinkClicked += delegate { CycleYoutubeWs(); };
-            tips.SetToolTip(sWs, "Отдельный режим для загрузки видео YouTube в Zapret 2.0. Нажмите, чтобы переключить: авто → усиленный → выключено.");
-            sPing = Btn(pgSettings, 20, 448, 216, 40, "Проверить пинг", 13);
-            sTgUpd = Btn(pgSettings, 244, 448, 216, 40, "Обновить прокси Telegram", 13);
-            sReport = Btn(pgSettings, 20, 496, 216, 40, "Собрать отчёт", 13);
-            sLastPick = Btn(pgSettings, 244, 370, 216, 40, "Итог последнего подбора", 13);
-            sAv = Btn(pgSettings, 244, 496, 216, 40, "Исправить обход", 13);
-            sAv.Click += delegate { StartTask("repair", "", "Исправляю обход"); };
-            tips.SetToolTip(sAv, "Очистит остатки службы и драйвера, вернёт отсутствующие файлы и сначала попробует прежнюю рабочую стратегию");
-            sPing.Click += delegate { StartTask("ping", "", "Проверяю пинг"); };
-            sTgUpd.Click += delegate { StartTask("tgupdate", "", "Обновляю прокси для Telegram"); };
-            sReport.Click += delegate { OpenReport(); };
-            sLastPick.Click += delegate
-            {
-                if (File.Exists(Paths.LastPickFile)) Sys.OpenWith("notepad.exe", "\"" + Paths.LastPickFile + "\"");
-                else MessageBox.Show(this, "Подбор ещё не запускался.", "Улучшенный запрет", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            };
-            tips.SetToolTip(sReport, "Файл на рабочий стол: журнал, итог подбора, сведения о Windows. Паролей в нём нет.");
-
-            sOther = Link(pgSettings, 20, 544, 440, 18, "Найдена другая копия программы", 12);
-            sOther.LinkClicked += delegate { ShowOtherInstall(); };
-            sOther.Visible = false;
-            sOld = Link(pgSettings, 20, 566, 150, 20, "Старое меню Flowseal", 13);
-            sOld.LinkClicked += delegate { Sys.OpenWith("cmd.exe", "/c \"" + Path.Combine(Paths.Root, "service.bat") + "\""); };
-            sFolder = Link(pgSettings, 174, 566, 50, 20, "Папка", 13);
-            sFolder.LinkClicked += delegate { Sys.OpenWith("explorer.exe", "\"" + Paths.Root + "\""); };
-            sHelp = Link(pgSettings, 228, 566, 96, 20, "Прочти меня", 13);
-            sHelp.LinkClicked += delegate
-            {
-                string p = Path.Combine(Paths.Root, "ПРОЧТИ МЕНЯ.txt");
-                if (File.Exists(p)) Sys.OpenWith("notepad.exe", "\"" + p + "\"");
-            };
-            sOld.AutoSize = sFolder.AutoSize = sHelp.AutoSize = true;
-            sFolder.Left = sOld.Left + sOld.PreferredWidth + S(16);
-            sHelp.Left = sFolder.Left + sFolder.PreferredWidth + S(16);
-            sVer = Lbl(pgSettings, 340, 566, 120, 20, "", Theme.F(12), Theme.Muted);
-            sVer.TextAlign = ContentAlignment.TopRight;
-        }
-
-        void BuildMore()
-        {
-            pgMore = NewPage();
-            mBack = Btn(pgMore, 8, 4, 40, 40, "", 14);
-            mBack.Fill = Color.Transparent; mBack.Glyph = Glyph.Back; mBack.ForeColor = Theme.Icon;
-            mBack.AccessibleName = "Назад";
-            mBack.Click += delegate { OpenSettings(); };
-            Lbl(pgMore, 54, 12, 300, 24, "Ещё настройки", Theme.FB(15), Theme.Text);
-
-            Lbl(pgMore, 20, 52, 300, 18, "Само, без меня", Theme.F(13), Theme.Sub);
-            Card c = NewCard(pgMore, 20, 74, 440, 216);
-            Label t;
-            mVpn = SettingRow(c, 0, 54, "Пауза, пока включён VPN", true, out t);
-            Lbl(c, 16, 30, 350, 18, "обход сам встанет на паузу и вернётся после VPN", Theme.F(12), Theme.Sub);
-            mNet = SettingRow(c, 54, 54, "Свой способ для каждой сети", true, out t);
-            mNetSub = Link(c, 16, 84, 350, 18, "", 12);
-            mNetSub.LinkClicked += delegate { ForgetNetworks(); };
-            mNotices = SettingRow(c, 108, 54, "Уведомления у часов", true, out t);
-            Lbl(c, 16, 138, 350, 18, "коротко, когда сторож что-то починил", Theme.F(12), Theme.Sub);
-            mStats = SettingRow(c, 162, 54, "Помогать другим с подбором", false, out t);
-            mStatsSub = Lbl(c, 16, 192, 350, 18, "", Theme.F(12), Theme.Sub);
-            tips.SetToolTip(mStats, "Программа сообщает серверу, какая стратегия у вас заработала. Провайдера и регион сервер видит сам, ваш адрес не хранит. Новым людям с тем же провайдером подбор сначала проверит то, что работает у других.");
-            mStats.Click += delegate { mStats.Checked = !mStats.Checked; SaveOpt("shareStats", mStats.Checked); };
-            tips.SetToolTip(mVpn, "Включили рабочий VPN — обход сам выключится, выключили VPN — вернётся. Без ошибок и красных надписей.");
-            tips.SetToolTip(mNet, "Дома, на даче и через телефон работают разные способы. Программа запомнит их и будет переключаться сама, без нового подбора.");
-            tips.SetToolTip(mNotices, "Например: «YouTube перестал открываться, подбираю новый способ… готово»");
-            mVpn.Click += delegate { mVpn.Checked = !mVpn.Checked; SaveOpt("vpnPause", mVpn.Checked); };
-            mNet.Click += delegate { mNet.Checked = !mNet.Checked; SaveOpt("netRemember", mNet.Checked); };
-            mNotices.Click += delegate { mNotices.Checked = !mNotices.Checked; SaveOpt("notices", mNotices.Checked); };
-
-            Lbl(pgMore, 20, 304, 300, 18, "Мои сайты", Theme.F(13), Theme.Sub);
-            Card l = NewCard(pgMore, 20, 326, 440, 186);
-            Lbl(l, 16, 10, 196, 18, "Пускать через обход", Theme.F(13), Theme.Text);
-            Lbl(l, 228, 10, 196, 18, "Не трогать (исключения)", Theme.F(13), Theme.Text);
-            mGen = SiteListBox(l, 16, 34);
-            mExcl = SiteListBox(l, 228, 34);
-            Lbl(l, 16, 160, 410, 18, "по одному сайту в строке, например rutracker.org", Theme.F(12), Theme.Sub);
-            tips.SetToolTip(mGen, "Сайты, которые не открываются без обхода, а в общем списке их нет");
-            tips.SetToolTip(mExcl, "Сайты, которые ломаются из-за обхода: банки, Госуслуги, игры с античитом. Обход их не будет трогать.");
-            mSave = Btn(pgMore, 20, 524, 216, 40, "Сохранить списки", 13);
-            mSave.Click += delegate { SaveLists(); };
-            mHint = Lbl(pgMore, 248, 526, 212, 40, "обход перезапустится на пару секунд", Theme.F(12), Theme.Muted);
-
-            const string a = "Новый компьютер: ", b = "сохранить настройки в файл", c2 = "загрузить из файла";
-            LinkLabel mMove = Link(pgMore, 20, 574, 440, 20, a + b + " · " + c2, 13);
-            mMove.Links.Clear();
-            mMove.Links.Add(a.Length, b.Length, "export");
-            mMove.Links.Add(a.Length + b.Length + 3, c2.Length, "import");
-            tips.SetToolTip(mMove, "Стратегия, галочки, свои сайты и запомненные сети — в один файл. На новом компьютере загрузите его, и всё будет как здесь.");
-            mMove.LinkClicked += delegate (object o, LinkLabelLinkClickedEventArgs e)
-            {
-                if ((string)e.Link.LinkData == "export") ExportSettings(); else ImportSettings();
-            };
-        }
-
         void CycleYoutubeWs()
         {
             if (busy) return;
@@ -735,7 +537,7 @@ namespace ZapretImproved
 
         TextBox SiteListBox(Card parent, int x, int y)
         {
-            Card box = NewCard(parent, x, y, 196, 120);
+            Card box = NewCard(parent, x, y, 248, 120);
             box.Fill = Theme.Bg; box.BackColor = Theme.Bg; box.BorderColor = Theme.Border; box.Radius = 8;
             TextBox t = new TextBox();
             t.Multiline = true;
@@ -746,34 +548,32 @@ namespace ZapretImproved
             t.BackColor = Theme.Bg;
             t.ForeColor = Theme.Text;
             t.Font = Theme.F(13);
-            Place(box, t, 8, 6, 182, 108);
+            Place(box, t, 8, 6, 232, 108);
             t.HandleCreated += delegate { Theme.DarkScroll(t); };
-            t.TextChanged += delegate { if (mHint != null && pgMore.Visible) { mHint.Text = "обход перезапустится на пару секунд"; mHint.ForeColor = Theme.Muted; } };
+            t.TextChanged += delegate { if (mHint != null && pgSettings.Visible) { mHint.Text = "Обход перезапустится на пару секунд"; mHint.ForeColor = Theme.Muted; } };
             box.Click += delegate { t.Focus(); };
             return t;
         }
 
-        void OpenMore()
+        void LoadExtraSettings()
         {
             Settings s = Settings.Load();
             mVpn.Checked = s.B("vpnPause", false);
             mNet.Checked = s.B("netRemember", true);
             mNotices.Checked = s.B("notices", true);
             ServiceCfg.Load();
-            mStats.Checked = s.B("shareStats", true);
             mStats.Enabled = ServiceCfg.Url.Length > 0;
-            mStatsSub.Text = mStats.Enabled ? "анонимно: только какая стратегия заработала" : "заработает, когда у программы появится сервер";
+            mStats.Checked = mStats.Enabled && s.B("shareStats", true);
+            mStatsSub.Text = mStats.Enabled ? "анонимно: только какая стратегия заработала" : "Недоступно без сервера статистики";
             UpdateNetSub(s);
             LoadLists();
-            ShowPage(pgMore);
-            mBack.Focus();
         }
 
         void UpdateNetSub(Settings s)
         {
             int n = NetStrategies.Load(s).Count;
             mNetSub.Links.Clear();
-            if (n == 0) mNetSub.Text = "запомнит рабочий способ дома, на даче, через телефон";
+            if (n == 0) mNetSub.Text = "Сохранять отдельную стратегию для каждой сети";
             else
             {
                 string a = "запомнено сетей: " + n + " · ";
@@ -820,7 +620,7 @@ namespace ZapretImproved
         {
             mGen.Text = ReadUserList("list-general-user.txt");
             mExcl.Text = ReadUserList("list-exclude-user.txt");
-            mHint.Text = "обход перезапустится на пару секунд";
+            mHint.Text = "Обход перезапустится на пару секунд";
             mHint.ForeColor = Theme.Muted;
         }
 
@@ -1303,8 +1103,7 @@ namespace ZapretImproved
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape && pgSettings.Visible) { ShowPage(pgMain); RefreshStatus(false); e.Handled = true; }
-            else if (e.KeyCode == Keys.Escape && pgMore.Visible) { OpenSettings(); e.Handled = true; }
-            else if (e.KeyCode == Keys.Escape && pgSystem.Visible) { ShowPage(pgMain); RefreshStatus(false); e.Handled = true; }
+            else if (e.KeyCode == Keys.Escape && pgSystem.Visible) { CloseSystemPage(); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && pgHistory.Visible) { ShowPage(pgMain); RefreshStatus(false); e.Handled = true; }
             base.OnKeyDown(e);
         }
@@ -1331,12 +1130,14 @@ namespace ZapretImproved
 
         void ShowPage(Panel p)
         {
-            foreach (Panel x in new Panel[] { pgMain, pgWelcome, pgProgress, pgDone, pgSettings, pgMore, pgHistory, pgSystem }) x.Visible = x == p;
+            foreach (Panel x in new Panel[] { pgMain, pgWelcome, pgProgress, pgDone, pgSettings, pgHistory, pgSystem }) x.Visible = x == p;
         }
 
         void OpenSettings()
         {
             RefreshStatus(true);
+            LoadExtraSettings();
+            SelectSettings(0);
             ShowPage(pgSettings);
             sBack.Focus();
         }
@@ -1553,8 +1354,9 @@ namespace ZapretImproved
                 sStrat.Text = pickedStrategy.Length > 0 ? Sys.StrategyShort(pickedStrategy) + (pickedStrategy == s.Strategy ? " (сейчас)" : "") : "(нет стратегий)";
                 wdMinutes = Math.Max(5, Math.Min(240, s.I("watchdogMinutes", 10)));
                 sWd.Checked = s.B("watchdog", false) && Sys.TaskExists(Paths.WatchdogTask);
-                sWdSub.Text = "проверка каждые " + wdMinutes + " мин, после сна и смены сети";
-                sWdSub.LinkArea = new LinkArea(9, ("каждые " + wdMinutes + " мин").Length);
+                currentStrategy.Text = s.Strategy.Length == 0 ? "Не выбрана" : Sys.StrategyShort(s.Strategy);
+                sWdSub.Text = "Интервал · " + wdMinutes + " мин ▾";
+                watchSummary.Text = sWd.Checked ? "Проверка каждые " + wdMinutes + " мин" : "Сторож выключен";
                 sTray.Checked = Sys.TaskExists(Paths.TrayTask);
                 sUpd.Checked = s.B("autoUpdate", false) && Sys.TaskExists(Paths.UpdateTask);
                 sDns.Checked = s.B("dnsSecure", false);
@@ -1773,7 +1575,7 @@ namespace ZapretImproved
             }
             if (taskAction == "lists")
             {
-                if (ok && pgMore.Visible) LoadLists();
+                if (ok && pgSettings.Visible) LoadLists();
                 mHint.Text = ok ? "Сохранено ✓" : "Не получилось — подробности в журнале на главном экране";
                 mHint.ForeColor = ok ? Theme.Accent : Theme.Red;
             }

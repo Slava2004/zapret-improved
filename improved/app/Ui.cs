@@ -217,6 +217,7 @@ namespace ZapretImproved
         public Color BorderColor = Color.Empty;
         public int Radius = 10;
         public bool LeftText;
+        public string LeadingIcon;
         public Glyph Glyph = Glyph.None;
 
         public FlatButton() { Font = Theme.F(14); }
@@ -259,6 +260,14 @@ namespace ZapretImproved
                 TextFormatFlags fl = TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
                 if (LeftText) { tr = new Rectangle(Theme.S(12), 0, Width - Theme.S(Glyph == Glyph.Chevron ? 36 : 20), Height); fl |= TextFormatFlags.Left; }
                 else fl |= TextFormatFlags.HorizontalCenter;
+                if (LeadingIcon != null)
+                {
+                    using (var icon = new Font("Segoe MDL2 Assets", Theme.Sf(16), FontStyle.Regular, GraphicsUnit.Pixel))
+                        TextRenderer.DrawText(g, LeadingIcon, icon, new Rectangle(Theme.S(10), 0, Theme.S(24), Height), fc,
+                            TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                    tr.X += Theme.S(29);
+                    tr.Width -= Theme.S(29);
+                }
                 TextRenderer.DrawText(g, Text, Font, tr, fc, fl);
                 if (Glyph == Glyph.Chevron)
                 {
