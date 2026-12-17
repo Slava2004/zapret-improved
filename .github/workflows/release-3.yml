@@ -1,0 +1,40 @@
+name: Release 3.0.0
+on:
+  push:
+    branches: [codex/v3]
+    paths: ['.github/workflows/release-3.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'Slava2004/zapret-improved' && github.event.before == 'd97fbde0e98ae3fe4c15cfee09fdf79a8d2c62a1'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test and verify the update package
+        shell: powershell
+        run: |
+          . ./tests/run.ps1
+          & ./tests/package.ps1 -BuildDirectory $build
+          "RELEASE_DIR=$build" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Publish stable Windows release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $notes = @'
+          ## Запрет 3.0.0 для Windows 10 и 11 x64
+
+          Для новой установки скачайте **zapret-improved-setup.exe**. Если программа уже установлена, проверьте обновления в настройках. Архив **zapret-improved-update.zip** предназначен для встроенного обновления.
+
+          - Главная панель с кнопкой питания, паузой на 30 минут и состоянием сервисов.
+          - История за сегодня, 7 и 30 дней. Частичные сбои отображаются отдельно.
+          - Раздел «Система» с обновлениями и восстановлением списков сайтов и пяти параметров из локальных снимков.
+          - Светлая и тёмная темы Windows. Исключение Защитника в новом установщике по умолчанию выключено.
+
+          Пройдены сборка и автономные тесты Windows. Установка и работа в сети провайдера отдельно не проверялись.
+          '@
+          gh release create v3.0.0 "$env:RELEASE_DIR/zapret-improved-setup.exe" "$env:RELEASE_DIR/zapret-improved-update.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Улучшенный запрет 3.0.0" --notes $notes
+          if ($LASTEXITCODE) { throw 'Release failed' }
