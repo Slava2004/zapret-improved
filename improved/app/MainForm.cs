@@ -14,7 +14,7 @@ using System.Windows.Forms;
 
 namespace ZapretImproved
 {
-    class MainForm : Form
+    partial class MainForm : Form
     {
         const int W = 480, H = 600;
         static int S(int v) { return Theme.S(v); }
@@ -28,13 +28,15 @@ namespace ZapretImproved
         // главный экран
         Card card;
         Label lblCap, lblBig, lblSub, lblPing;
-        Switch swMain;
+        PowerButton swMain;
         Tile tYt, tDc, tTg, tGames;
         FlatButton btnCheck, btnRepick, btnGear, btnSite;
         Card siteBox, logCard;
         TextBox txtSite, txtLog;
-        LinkLabel lnkJournal, lnkHistory, lnkReport, lnkTg;
+        LinkLabel lnkJournal, lnkReport, lnkTg;
         HistoryChart hChart;
+
+        DateTime historyStamp = DateTime.MinValue, historyDay;
         Label hSummary;
         Label lblChecked;
 
@@ -116,9 +118,9 @@ namespace ZapretImproved
             showEvt = show;
             allowShow = !tray;
 
-            Text = "Улучшенный запрет";
+            Text = "Запрет  ·  " + Program.Version;
             AutoScaleMode = AutoScaleMode.None;
-            ClientSize = new Size(S(W), S(H));
+            ClientSize = new Size(S(780), S(H));
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -141,6 +143,7 @@ namespace ZapretImproved
             BuildSettings();
             BuildMore();
             BuildHistory();
+            BuildSystemPage();
             BuildTray();
 
             try { exeStamp = File.GetLastWriteTimeUtc(Application.ExecutablePath); } catch { }
@@ -194,7 +197,7 @@ namespace ZapretImproved
         Panel NewPage()
         {
             Panel p = new Panel();
-            p.Location = Point.Empty;
+            p.Location = new Point(S(150), 0);
             p.Size = new Size(S(W), S(H));
             p.BackColor = Theme.Bg;
             p.Visible = false;
@@ -269,7 +272,7 @@ namespace ZapretImproved
             t.ScrollBars = ScrollBars.Vertical;
             t.BackColor = Theme.Panel;
             t.ForeColor = Theme.Sub;
-            t.Font = new Font("Consolas", 8.5f);
+            t.Font = new Font("Consolas", Theme.Sf(12), FontStyle.Regular, GraphicsUnit.Pixel);
             t.TabStop = false;
             Place(parent, t, x, y, w, h);
             t.HandleCreated += delegate { Theme.DarkScroll(t); };
@@ -278,27 +281,7 @@ namespace ZapretImproved
 
         void BuildMain()
         {
-            pgMain = NewPage();
-            card = NewCard(pgMain, 20, 12, 440, 112);
-            card.Radius = 14;
-            lblCap = Lbl(card, 22, 16, 290, 20, "Обход", Theme.F(13), Theme.Sub);
-            lblBig = Lbl(card, 20, 36, 290, 44, "…", Theme.FB(30), Theme.Text);
-            lblSub = Lbl(card, 22, 80, 200, 20, "", Theme.F(13), Theme.Sub);
-            lblSub.AutoSize = true;
-            lblPing = Lbl(card, 200, 80, 120, 20, "", Theme.F(13), Theme.Sub);
-            lblPing.AutoSize = true;
-            lblPing.Cursor = Cursors.Hand;
-            lblPing.Click += delegate { StartTask("ping", "", "Проверяю пинг"); };
-            tips.SetToolTip(lblPing, "Пинг до DNS Яндекса (77.88.8.8), обновляется каждые 5 секунд. Нажмите — подробная проверка.");
-            swMain = Place(card, new Switch(), 326, 30, 92, 52);
-            swMain.AccessibleName = "Обход";
-            swMain.Click += delegate { OnMainSwitch(); };
-
-            Lbl(pgMain, 20, 140, 300, 18, "Для чего обход", Theme.F(13), Theme.Sub);
-            tYt = TileAt(pgMain, 20, 162, "YouTube");
-            tDc = TileAt(pgMain, 245, 162, "Discord и голос");
-            tTg = TileAt(pgMain, 20, 248, "Telegram");
-            tGames = TileAt(pgMain, 245, 248, "Игры");
+            BuildDashboard();
             tYt.Click += delegate { OnGroupTile(tYt); };
             tDc.Click += delegate { OnGroupTile(tDc); };
             tTg.Click += delegate { OnTelegramTile(); };
@@ -315,45 +298,36 @@ namespace ZapretImproved
             tips.SetToolTip(tTg, "Обход для сайтов Telegram и прокси прямо на этом компьютере для приложения Telegram Desktop");
             tips.SetToolTip(tGames, "Выбрать свои игры: обход для игровых серверов и проверка, что сервер именно этой игры отвечает");
 
-            btnCheck = Btn(pgMain, 20, 340, 188, 44, "Проверить", 14);
-            btnRepick = Btn(pgMain, 218, 340, 188, 44, "Подобрать заново", 14);
-            btnGear = Btn(pgMain, 416, 340, 44, 44, "", 14);
-            btnGear.Glyph = Glyph.Gear;
-            btnGear.AccessibleName = "Настройки";
             btnCheck.Click += delegate { StartTask("check", "", "Проверяю сайты"); };
             btnRepick.Click += delegate { StartRepick("fast"); };
-            btnGear.Click += delegate { OpenSettings(); };
+
             tips.SetToolTip(btnCheck, "Проверяет YouTube, Discord и другие сайты и объясняет простыми словами, что мешает");
             tips.SetToolTip(btnRepick, "Ищет рабочий способ заново: сначала проверенные стратегии, остановится на первой, где открывается всё");
             tips.SetToolTip(btnGear, "Настройки");
 
-            siteBox = NewCard(pgMain, 20, 400, 334, 40);
+            siteBox = NewCard(pgMain, 16, 456, 322, 42);
             siteBox.Fill = Theme.Bg; siteBox.BackColor = Theme.Bg; siteBox.BorderColor = Theme.Border; siteBox.Radius = 10;
             txtSite = new TextBox();
             txtSite.BorderStyle = BorderStyle.None;
             txtSite.BackColor = Theme.Bg;
             txtSite.ForeColor = Theme.Text;
             txtSite.Font = Theme.F(14);
-            Place(siteBox, txtSite, 12, 10, 312, 22);
+            Place(siteBox, txtSite, 12, 10, 298, 22);
             txtSite.HandleCreated += delegate { Theme.Cue(txtSite, "Сайт не открывается? Введите адрес"); };
             txtSite.KeyDown += delegate (object o, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; AddSite(); } };
             siteBox.Click += delegate { txtSite.Focus(); };
-            btnSite = FlatButton.Outline("Проверить");
-            Place(pgMain, btnSite, 362, 400, 98, 40);
+            btnSite = FlatButton.Outline("Проверить сайт");
+            Place(pgMain, btnSite, 16, 507, 322, 41);
             btnSite.Click += delegate { AddSite(); };
             tips.SetToolTip(btnSite, "Проверит сайт с обходом и без и сделает, что поможет: добавит в список обхода, в исключения или подскажет, что нужен VPN");
 
-            logCard = NewCard(pgMain, 20, 454, 440, 100);
-            logCard.Radius = 10;
-            txtLog = LogBox(logCard, 12, 8, 420, 84);
+            logCard = NewCard(pgMain, 352, 456, 412, 92);
+            logCard.Radius = 17;
+            txtLog = LogBox(logCard, 12, 8, 388, 76);
 
             lnkJournal = Link(pgMain, 20, 566, 60, 20, "Журнал", 13);
             lnkJournal.AutoSize = true;
             lnkJournal.LinkClicked += delegate { OpenJournal(); };
-            lnkHistory = Link(pgMain, 80, 566, 70, 20, "История", 13);
-            lnkHistory.AutoSize = true;
-            lnkHistory.LinkClicked += delegate { OpenHistory(); };
-            tips.SetToolTip(lnkHistory, "Когда обход работал, а когда нет — за неделю");
             lnkReport = Link(pgMain, 88, 566, 110, 20, "Собрать отчёт", 13);
             lnkReport.AutoSize = true;
             lnkReport.LinkClicked += delegate { OpenReport(); };
@@ -364,7 +338,7 @@ namespace ZapretImproved
                 if (Settings.Load().B("tgProxy", false)) StartTask("tglink", "", "Подключаю Telegram");
                 else StartTask("tgall", "1", "Включаю Telegram");
             };
-            lblChecked = Lbl(pgMain, 300, 566, 160, 20, "", Theme.F(13), Theme.Muted);
+            lblChecked = Lbl(pgMain, 540, 566, 224, 20, "", Theme.F(13), Theme.Muted);
             lblChecked.TextAlign = ContentAlignment.TopRight;
         }
 
@@ -531,7 +505,7 @@ namespace ZapretImproved
             sTray = SettingRow(c, 54, 48, "Значок у часов при входе в Windows", true, out t);
             sUpd = SettingRow(c, 102, 54, "Обновляться раз в день", true, out t);
             sUpdSub = Link(c, 16, 132, 258, 18, "Проверить сейчас", 12);
-            sUpdSub.LinkClicked += delegate { StartTask("update", "", "Обновляю"); };
+            sUpdSub.LinkClicked += delegate { OpenSystemPage(); };
             sUpdNotes = Link(c, 280, 132, 110, 18, "Что нового", 11);
             sUpdNotes.TextAlign = ContentAlignment.TopRight;
             sUpdNotes.LinkClicked += delegate { ShowUpdateNotes(); };
@@ -1156,19 +1130,42 @@ namespace ZapretImproved
             back.Fill = Color.Transparent; back.Glyph = Glyph.Back; back.ForeColor = Theme.Icon;
             back.AccessibleName = "Назад";
             back.Click += delegate { ShowPage(pgMain); RefreshStatus(false); };
-            Lbl(pgHistory, 54, 12, 300, 24, "История за неделю", Theme.FB(15), Theme.Text);
+            Lbl(pgHistory, 54, 12, 150, 24, "История", Theme.FB(15), Theme.Text);
+            foreach (int n in new int[] { 1, 7, 30 })
+            {
+                int count = n;
+                FlatButton b = Btn(pgHistory, count == 1 ? 206 : count == 7 ? 292 : 378, 6, 82, 34,
+                    count == 1 ? "Сегодня" : count + " дней", 12);
+                b.Click += delegate { LoadPeriod(count); };
+            }
             Lbl(pgHistory, 20, 52, 440, 18, "Каждая клетка — час. Записывает сторож, когда проверяет обход.", Theme.F(13), Theme.Sub);
             Card c = NewCard(pgHistory, 20, 78, 440, 300);
             hChart = Place(c, new HistoryChart(), 12, 10, 416, 280);
-            hSummary = Lbl(pgHistory, 20, 392, 440, 160, "", Theme.F(14), Theme.Text);
+            hSummary = Lbl(pgHistory, 20, 386, 440, 206, "", Theme.F(14), Theme.Text);
         }
 
         void OpenHistory()
         {
+            LoadPeriod(7);
+        }
+
+        static string ServiceRate(DateTime from, int column)
+        {
+            var data = History.Load(from, column);
+            if (data.Count == 0) return "—";
+            int good = data.FindAll(x => x.Value == "ok").Count;
+            return String.Format("{0:0.#}% ({1}/{2})", 100.0 * good / data.Count, good, data.Count);
+        }
+
+        void LoadPeriod(int count)
+        {
             Settings s = Settings.Load();
-            List<KeyValuePair<DateTime, string>> data = History.Load(DateTime.Today.AddDays(-6));
-            hChart.SetData(7, data);
-            hSummary.Text = HistoryChart.Summary(data, s.B("watchdog", false) && Sys.TaskExists(Paths.WatchdogTask));
+            List<KeyValuePair<DateTime, string>> data = History.Load(DateTime.Today.AddDays(1 - count));
+            hChart.SetData(count, data);
+            hSummary.AccessibleName = "История за " + count + " дн.";
+            hSummary.Text = (count == 1 ? "Сегодня" : "За " + count + " дней") + "\n" + HistoryChart.Summary(data, s.B("watchdog", false) && Sys.TaskExists(Paths.WatchdogTask));
+            DateTime from = DateTime.Today.AddDays(1 - count);
+            hSummary.Text += "\nYouTube  " + ServiceRate(from, 2) + "     Discord  " + ServiceRate(from, 3);
             ShowPage(pgHistory);
         }
 
@@ -1304,6 +1301,7 @@ namespace ZapretImproved
         {
             if (e.KeyCode == Keys.Escape && pgSettings.Visible) { ShowPage(pgMain); RefreshStatus(false); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && pgMore.Visible) { OpenSettings(); e.Handled = true; }
+            else if (e.KeyCode == Keys.Escape && pgSystem.Visible) { ShowPage(pgMain); RefreshStatus(false); e.Handled = true; }
             else if (e.KeyCode == Keys.Escape && pgHistory.Visible) { ShowPage(pgMain); RefreshStatus(false); e.Handled = true; }
             base.OnKeyDown(e);
         }
@@ -1330,7 +1328,7 @@ namespace ZapretImproved
 
         void ShowPage(Panel p)
         {
-            foreach (Panel x in new Panel[] { pgMain, pgWelcome, pgProgress, pgDone, pgSettings, pgMore, pgHistory }) x.Visible = x == p;
+            foreach (Panel x in new Panel[] { pgMain, pgWelcome, pgProgress, pgDone, pgSettings, pgMore, pgHistory, pgSystem }) x.Visible = x == p;
         }
 
         void OpenSettings()
@@ -1377,7 +1375,7 @@ namespace ZapretImproved
         void SetBusy(bool b)
         {
             busy = b;
-            foreach (Control c in new Control[] { swMain, tYt, tDc, tTg, tGames, btnCheck, btnRepick, btnSite, txtSite, lnkReport, lnkTg,
+            foreach (Control c in new Control[] { swMain, systemButton, pauseButton, btnGear, tYt, tDc, tTg, tGames, btnCheck, btnRepick, btnSite, txtSite, lnkReport, lnkTg,
                                                   sWd, sTray, sUpd, sDns, sWdSub, sUpdSub, sUpdNotes, sWs, sOther, sStrat, sApply, sFull, sPing, sTgUpd, sReport, sAv, lblPing, mSave, sShare })
                 c.Enabled = !b;
             foreach (ToolStripItem m in new ToolStripItem[] { tToggle, tPause, tCheck, tRepick }) m.Enabled = !b;
@@ -1385,6 +1383,7 @@ namespace ZapretImproved
             {
                 notify.Icon = icoBusy;
                 swMain.OnColor = Theme.Amber;
+                swMain.Invalidate();
             }
         }
 
@@ -1427,7 +1426,24 @@ namespace ZapretImproved
 
             if (!busy)
             {
-                lblCap.Text = "Обход";
+                lblCap.Text = "Управление обходом";
+                networkLabel.Text = s.S("netName");
+                DateTime stamp = File.GetLastWriteTimeUtc(Paths.HistoryFile);
+                if (stamp != historyStamp || historyDay != DateTime.Today)
+                {
+                    historyStamp = stamp;
+                    historyDay = DateTime.Today;
+                    var checks = History.Load(DateTime.Today.AddDays(-6));
+                    int total = 0, success = 0;
+                    foreach (var check in checks)
+                    {
+                        if (check.Value == "ok") success++;
+                        if (check.Value == "ok" || check.Value == "fail" || check.Value == "partial" || check.Value == "down") total++;
+                    }
+                    weekRate.Text = total == 0 ? "—" : String.Format("{0:0.#}%", success * 100.0 / total);
+                    weekCount.Text = total == 0 ? "Нет проверок" : String.Format("Успешно {0} из {1}", success, total);
+                    weekStrip.UpdateData(checks, historyDay.AddDays(-6));
+                }
                 lblCap.ForeColor = Theme.Sub;
                 if (st.ServiceRunning)
                 {
@@ -1439,7 +1455,7 @@ namespace ZapretImproved
                 {
                     lblBig.Text = "Вручную"; lblBig.ForeColor = Theme.Amber;
                     lblSub.Text = "Запущен из general*.bat";
-                    tips.SetToolTip(lblSub, "Нажмите переключатель, чтобы выключить, затем включите снова — тогда обходом можно управлять отсюда.");
+                    tips.SetToolTip(lblSub, "Нажмите кнопку питания, чтобы выключить, затем включите снова — тогда обходом можно управлять отсюда.");
                 }
                 else if (s.B("driverStuck", false))
                 {
@@ -1450,16 +1466,21 @@ namespace ZapretImproved
                 else if (paused)
                 {
                     lblBig.Text = "На паузе"; lblBig.ForeColor = Theme.Amber;
-                    tips.SetToolTip(lblSub, "Включить сейчас — переключателем или «Продолжить» в значке у часов");
+                    tips.SetToolTip(lblSub, "Включить сейчас — кнопкой питания или «Продолжить» в значке у часов");
                     lblSub.Text = pauseReason == "vpn" ? "Пока включён VPN" : pausedUntil.HasValue ? "До " + pausedUntil.Value.ToString("HH:mm") : "Вернётся сам";
                 }
                 else
                 {
                     lblBig.Text = "Выключен"; lblBig.ForeColor = Theme.Text;
                     tips.SetToolTip(lblSub, null);
-                    lblSub.Text = s.Strategy.Length > 0 ? "Включите переключателем" : "Включите — способ подберётся сам";
+                    lblSub.Text = s.Strategy.Length > 0 ? "Включите кнопкой питания" : "Включите — способ подберётся сам";
                 }
                 swMain.Checked = running;
+                swMain.AccessibleName = running ? "Выключить обход" : paused ? "Продолжить" : "Включить обход";
+                tips.SetToolTip(swMain, swMain.AccessibleName);
+                swMain.Invalidate();
+                pauseButton.Visible = paused || (st.ServiceRunning && s.B("wantedOn", false));
+                pauseButton.Text = paused ? "Продолжить" : "Пауза на 30 минут";
                 swMain.OnColor = st.ServiceRunning ? Theme.Accent : Theme.Amber;
                 swMain.AccessibleDescription = running ? "включён" : "выключен";
                 notify.Icon = running ? icoOn : paused ? icoBusy : icoOff;
@@ -1473,7 +1494,7 @@ namespace ZapretImproved
                     Balloon("Обход остановился. Если включён сторож, он скоро поднимет его сам.", ToolTipIcon.Warning);
                 lastRunning = running;
                 lastRunningKnown = true;
-                if (!running) summary = "";
+                if (!running || (DateTime.Now - summaryTime).TotalMinutes > 30) summary = "";
 
                 Dictionary<string, string> sum = ParseSummary();
                 tYt.On = s.B("checkYouTube", true);
@@ -1506,6 +1527,7 @@ namespace ZapretImproved
                 foreach (Tile t in new Tile[] { tYt, tDc, tTg, tGames })
                     if (!t.On) { t.Sub = "выключено · нажмите"; t.SubColor = Theme.Sub; }
 
+                if (st.ServiceRunning) ShowServiceHealth();
                 string tray = "";
                 List<string> gameNames = Paths.GameNames();
                 foreach (KeyValuePair<string, string> kv in sum) if (!gameNames.Contains(kv.Key)) tray += (tray.Length > 0 ? " · " : "") + kv.Key + " " + (kv.Value == "✓" || kv.Value == "✗" ? kv.Value : kv.Value);
@@ -1537,13 +1559,11 @@ namespace ZapretImproved
                 string appLatest = s.S("appLatestKnown");
                 bool appNew = appLatest.Length > 0 && Sys.CompareVersion(appLatest, Program.Version) > 0;
                 bool zapNew = latest.Length > 0 && Sys.CompareVersion(latest, zapretVersion) > 0;
-                string upd = appNew && zapNew ? "Обновить программу и Zapret"
-                    : appNew ? "Программа " + Program.Version + " → " + appLatest
-                    : zapNew ? "Zapret " + zapretVersion + " → " + latest : "Проверить сейчас";
+                string upd = appNew || zapNew ? "Есть обновления · Открыть центр" : "Обновления и восстановление";
                 sUpdSub.Text = upd;
                 sUpdSub.LinkArea = new LinkArea(0, upd.Length);
                 sUpdNotes.Visible = s.S("appReleaseNotes").Length > 0 || s.S("zapretReleaseNotes").Length > 0;
-                tips.SetToolTip(sUpdSub, "Программа " + Program.Version + " · Zapret " + zapretVersion + ". Нажмите, чтобы проверить и установить обновления.");
+                tips.SetToolTip(sUpdSub, "Программа " + Program.Version + " · Zapret " + zapretVersion + ". Версии, обновления и локальные снимки.");
                 string ws = s.S("youtubeWs");
                 sWs.Text = ws == "ws-fake" ? "YouTube WS: усиленный" : ws == "disabled" ? "YouTube WS: выключен" : "YouTube WS: авто";
                 sOther.Visible = s.S("otherInstalls").Length > 0;
@@ -1564,32 +1584,31 @@ namespace ZapretImproved
         void PlaceFooter()
         {
             int gap = S(16);
-            lnkHistory.Left = lnkJournal.Left + lnkJournal.PreferredWidth + gap;
-            lnkReport.Left = lnkHistory.Left + lnkHistory.PreferredWidth + gap;
+            lnkReport.Left = lnkJournal.Left + lnkJournal.PreferredWidth + gap;
             lnkTg.Left = lnkReport.Left + lnkReport.PreferredWidth + gap;
             lnkTg.Visible = showTgLink;
             int used = showTgLink ? lnkTg.Left + lnkTg.PreferredWidth : lnkReport.Left + lnkReport.PreferredWidth;
             int need = TextRenderer.MeasureText(lblChecked.Text, lblChecked.Font).Width;
-            lblChecked.Visible = used + gap + need <= S(460);
+            lblChecked.Visible = used + gap + need <= S(764);
         }
 
         void UpdateCheckedLabel()
         {
-            if (summary.Length > 0)
+            if (ParseSummary().Count > 0)
             {
                 int m = (int)(DateTime.Now - summaryTime).TotalMinutes;
                 lblChecked.Text = m < 1 ? "Проверено только что" : "Проверено " + m + " мин назад";
             }
-            else lblChecked.Text = "Запрет " + zapretVersion;
+            else lblChecked.Text = "Zapret " + zapretVersion;
             PlaceFooter();
         }
 
         void PlacePing()
         {
-            lblPing.Text = pingText.Length > 0 ? " · " + pingText : "";
+            lblPing.Text = pingText.Length > 0 ? "Пинг  " + pingText : "";
             lblPing.ForeColor = pingColor;
-            lblPing.Left = lblSub.Right;
-            lblPing.Visible = pingText.Length > 0 && lblSub.Right + lblPing.Width < swMain.Left - S(8);
+
+            lblPing.Visible = pingText.Length > 0;
         }
 
         // ---------- фоновые действия (improved\task.ps1) ----------
@@ -1927,7 +1946,7 @@ namespace ZapretImproved
                             "Причина: " + why + ".\n\nПерезагрузите компьютер и попробуйте ещё раз. Если не поможет, нажмите «Собрать отчёт» и отправьте файл тому, кто дал вам программу.",
                             "Попробовать ещё раз", Retry, ReportText(), report, null, null, null);
                     else
-                        SetDone("bad", "Антивирус мешает обходу", null,
+                        SetDone("bad", "Проверьте файлы обхода", null,
                             "Не хватает файлов сетевого фильтра. Проверьте журнал защиты Windows и источник файлов. Кнопка «Вернуть файлы» повторно загрузит их без изменения исключений.",
                             "Вернуть файлы", delegate { GoMain(); StartTask("antivirus", "", "Возвращаю файлы обхода"); }, "Открыть папку", delegate { Sys.OpenWith("explorer.exe", "\"" + Paths.Root + "\""); }, null, null, null);
                     break;
@@ -1968,6 +1987,7 @@ namespace ZapretImproved
             if (busy) return;
             ZapretState st = ZapretState.Get();
             if (st.Running) StartTask("off", "", "Выключаю обход");
+            else if (PauseLogic.Reason(Settings.Load()).Length > 0) OnTrayPause();
             else if (Settings.Load().Strategy.Length == 0) StartRepick("fast");
             else StartTask("on", "", "Включаю обход");
         }

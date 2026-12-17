@@ -93,7 +93,9 @@ namespace ZapretImproved
             Application.SetCompatibleTextRenderingDefault(false);
             try
             {
-                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Theme.Scale = g.DpiX / 96f;
+                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) Theme.Scale = Math.Min(g.DpiX / 96f,
+                    Math.Min((Screen.PrimaryScreen.WorkingArea.Width - 32) / 780f,
+                             (Screen.PrimaryScreen.WorkingArea.Height - 64) / 600f));
             }
             catch { }
 

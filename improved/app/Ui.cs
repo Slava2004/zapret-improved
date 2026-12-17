@@ -32,6 +32,39 @@ namespace ZapretImproved
         public static readonly Color LinkHover = Color.FromArgb(0xC4, 0xDB, 0xFF);
         public static readonly Color SwitchOff = Color.FromArgb(0x4A, 0x4F, 0x5A);
 
+        static readonly bool Light;
+        static Theme()
+        {
+            try
+            {
+                Light = Convert.ToInt32(Microsoft.Win32.Registry.GetValue(
+                    @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                    "AppsUseLightTheme", 0)) == 1;
+            }
+            catch { }
+            if (!Light) return;
+            Bg = Color.FromArgb(242, 245, 249);
+            Panel = Color.White;
+            Border = Color.FromArgb(199, 209, 222);
+            Sep = Color.FromArgb(231, 236, 243);
+            Btn = Color.FromArgb(222, 231, 242);
+            BtnHover = Color.FromArgb(206, 219, 236);
+            Text = Color.FromArgb(22, 33, 47);
+            Sub = Icon = Color.FromArgb(66, 81, 103);
+            Muted = Color.FromArgb(93, 108, 128);
+            Accent = Color.FromArgb(0, 115, 82);
+            AccentHover = Color.FromArgb(0, 94, 68);
+            AccentDim = Color.FromArgb(218, 245, 231);
+            OnAccent = Color.White;
+            Amber = Color.FromArgb(156, 80, 0);
+            AmberDim = Color.FromArgb(255, 237, 208);
+            Red = Color.FromArgb(182, 38, 52);
+            RedDim = Color.FromArgb(255, 228, 230);
+            Link = Color.FromArgb(28, 91, 179);
+            LinkHover = Color.FromArgb(13, 61, 133);
+            SwitchOff = Color.FromArgb(157, 170, 186);
+        }
+
         public static float Scale = 1f;
         public static int S(int v) { return (int)Math.Round(v * Scale); }
         public static float Sf(float v) { return v * Scale; }
@@ -56,18 +89,18 @@ namespace ZapretImproved
             }
         }
 
-        // размеры — в пикселях макета (96 dpi); шрифт в пунктах сам растёт с масштабом Windows
-        public static Font F(float px) { return new Font(Family, px * 0.75f, FontStyle.Regular); }
+        // размеры — в пикселях макета (96 dpi); шрифт следует масштабу панели
+        public static Font F(float px) { return new Font(Family, px * Scale, FontStyle.Regular, GraphicsUnit.Pixel); }
         public static Font FB(float px)
         {
             try
             {
-                Font f = new Font("Segoe UI Semibold", px * 0.75f, FontStyle.Regular);
+                Font f = new Font("Segoe UI Semibold", px * Scale, FontStyle.Regular, GraphicsUnit.Pixel);
                 if (f.Name == "Segoe UI Semibold") return f;
                 f.Dispose();
             }
             catch { }
-            return new Font(Family, px * 0.75f, FontStyle.Bold);
+            return new Font(Family, px * Scale, FontStyle.Bold, GraphicsUnit.Pixel);
         }
 
         public static GraphicsPath Round(RectangleF r, float rad)
@@ -100,7 +133,7 @@ namespace ZapretImproved
         {
             try
             {
-                int on = 1;
+                int on = Light ? 0 : 1;
                 if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4);
                 int cap = ColorTranslator.ToWin32(Bg);
                 DwmSetWindowAttribute(h, 35, ref cap, 4);   // цвет заголовка (Windows 11)
@@ -111,6 +144,7 @@ namespace ZapretImproved
         // тёмная полоса прокрутки у поля журнала
         public static void DarkScroll(Control c)
         {
+            if (Light) return;
             try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { }
         }
 

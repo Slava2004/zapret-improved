@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Windows.Forms;
 using ZapretImproved;
 
 class Checks
@@ -15,8 +16,12 @@ class Checks
         Check(HistoryChart.Hour(new List<string>(samples)) == expected, String.Join("+", samples));
     }
 
+    [STAThread]
     static void Main()
     {
+        Application.EnableVisualStyles();
+        MainForm.TestLayout(Paths.Root);
+        Console.WriteLine("OK layout 100/125/150");
         var results = new List<SiteResult>();
         results.Add(new SiteResult { T = new SiteTarget { Group = "YouTube" }, Ok = true });
         results.Add(new SiteResult { T = new SiteTarget { Group = "YouTube" }, Ok = false });
