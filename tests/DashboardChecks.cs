@@ -61,7 +61,7 @@ namespace ZapretImproved
             copies.Items.Add("Снимок перед изменением списков");
             copies.SelectedIndex = 0;
             if (!PreviewCopy()) throw new Exception("Snapshot preview");
-            appInfo.Text = VersionInfo("Приложение", "3.0.0", "", null);
+            appInfo.Text = VersionInfo("Приложение", "3.1.0", "", null);
             engineInfo.Text = VersionInfo("Zapret", "2.0.0", "", null);
             proxyInfo.Text = "Прокси Telegram   ·   включён в настройках";
             lblChecked.Text = "Проверено 2 мин назад";

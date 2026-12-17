@@ -49,6 +49,6 @@ class Checks
         string summary = HistoryChart.Summary(data, true);
         Check(summary.Contains("50%") && summary.Contains("2 из 4"), "non-checks excluded");
         Check(summary.Contains("Восстановлений  1"), "recovery counted once");
-        Check(Sys.CompareVersion("3.0.0", "2.7.0") > 0, "upgrade");
+        Check(Sys.CompareVersion("3.1.0", "3.0.0") > 0, "upgrade");
     }
 }

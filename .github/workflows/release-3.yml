@@ -1,13 +1,13 @@
-name: Release 3.0.0
+name: Release 3.1.0
 on:
   push:
-    branches: [codex/v3]
+    branches: [codex/games-3.1]
     paths: ['.github/workflows/release-3.yml']
 permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'Slava2004/zapret-improved' && github.event.before == 'd97fbde0e98ae3fe4c15cfee09fdf79a8d2c62a1'
+    if: github.repository == 'Slava2004/zapret-improved' && github.event.before == 'eb9f588b35424a3dbe735eae0619d12d56eac971'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,16 +25,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @'
-          ## Запрет 3.0.0 для Windows 10 и 11 x64
+          ## Запрет 3.1.0 для Windows 10 и 11 x64
 
-          Для новой установки скачайте **zapret-improved-setup.exe**. Если программа уже установлена, проверьте обновления в настройках. Архив **zapret-improved-update.zip** предназначен для встроенного обновления.
+          **Игровой центр** объединяет библиотеку с диагностикой сети. Откройте «Игры» в верхнем меню и нажмите «Найти игры» или «+ EXE».
 
-          - Главная панель с кнопкой питания, паузой на 30 минут и состоянием сервисов.
-          - История за сегодня, 7 и 30 дней. Частичные сбои отображаются отдельно.
-          - Раздел «Система» с обновлениями и восстановлением списков сайтов и пяти параметров из локальных снимков.
-          - Светлая и тёмная темы Windows. Исключение Защитника в новом установщике по умолчанию выключено.
+          - Карточки игр, поиск, избранное и ручное добавление.
+          - Раздельные измерения до шлюза, внешнего узла и указанного IPv4 сервера. Пинг, джиттер, пропуски ответов и график.
+          - Профили с автоматической диагностикой и паузой на время игры. Пауза влияет на весь обход. По умолчанию профили не меняют подключение.
+          - До 20 сессий на игру хранятся локально.
 
-          Пройдены сборка и автономные тесты Windows. Установка и работа в сети провайдера отдельно не проверялись.
+          Для установки скачайте **zapret-improved-setup.exe**. В версии 3.0 откройте «Система» → «Проверить и установить обновления». Файл **zapret-improved-update.zip** нужен встроенному обновлению.
+
+          Проверены сборка и автономные тесты Windows. Запуск с реальными играми не проверялся. Пропуски ICMP не равны потерям пакетов в матче. [Подробнее об измерениях](https://github.com/Slava2004/zapret-improved/blob/v3.1.0/GAMES.md).
           '@
-          gh release create v3.0.0 "$env:RELEASE_DIR/zapret-improved-setup.exe" "$env:RELEASE_DIR/zapret-improved-update.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Улучшенный запрет 3.0.0" --notes $notes
+          gh release create v3.1.0 "$env:RELEASE_DIR/zapret-improved-setup.exe" "$env:RELEASE_DIR/zapret-improved-update.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Улучшенный запрет 3.1.0" --notes $notes
           if ($LASTEXITCODE) { throw 'Release failed' }
