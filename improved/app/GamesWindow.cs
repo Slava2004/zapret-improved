@@ -7,21 +7,30 @@ using System.Windows.Forms;
 
 namespace ZapretImproved
 {
-    // Рабочая компоновка для проверки функций до выбора дизайна.
     internal sealed class GamesWindow : Form
     {
         readonly GameMonitor monitor;
-        ListBox library;
+        readonly GameCard[] cards=new GameCard[3];
+        readonly Label[,] cells=new Label[3,5];
+        readonly Label[] addresses=new Label[3];
+        System.Collections.Generic.List<GameProfile> games;
+        Button prev,next,profile,remove;
+        Label graphTitle,graphInfo,last,empty;
+        Control[] editors,detailControls;
+        int offset;
+        bool editing;
         TextBox filter, ip;
-        ComboBox policy, site, sessions;
-        Label title, file, info, probe, advice, values, error;
+        ComboBox policy, site;
+        Button sessions;
+        GameSession historyChoice;
+        Label title, file, info, probe, advice, error;
         CheckBox favorites;
         Button scan, star, test, apply, bind;
         Panel plot;
-        GameProfile Current { get { return library.SelectedItem as GameProfile; } }
+        GameProfile Current { get; set; }
         GameSession example;
-        GameSession Selected { get { return sessions.SelectedIndex <= 0 ? example : sessions.SelectedItem as GameSession; } }
-        bool loading;
+        GameSession Selected { get { return historyChoice ?? example; } }
+
 
         T Put<T>(T c, int x,int y,int width,int height,string text) where T:Control
         {
@@ -31,7 +40,7 @@ namespace ZapretImproved
             var combo = c as ComboBox;
             if (combo != null) { combo.DropDownStyle = ComboBoxStyle.DropDownList; combo.FlatStyle = FlatStyle.Flat; }
             var b = c as Button;
-            if (b != null) { b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Theme.Border; }
+            if (b != null) { b.FlatStyle = FlatStyle.Flat; b.FlatAppearance.BorderColor = Theme.Border; b.UseVisualStyleBackColor=false; }
             var label = c as Label;
             if (label != null) label.AutoEllipsis = true;
             Controls.Add(c);
@@ -49,82 +58,161 @@ namespace ZapretImproved
             ClientSize = new Size(Theme.S(780),Theme.S(600));
             BackColor = Theme.Bg;
             HandleCreated += delegate { Theme.DarkTitle(Handle); };
-            Put(new Label(),16,14,230,30,"Мои игры").Font = Theme.FB(19);
-            filter = Put(new TextBox(),16,52,224,26,"");
+            Put(new Label(),16,13,136,32,"Мои игры").Font = Theme.FB(21);
+            filter = Put(new TextBox(),156,17,173,26,"");
             filter.AccessibleName = "Поиск игр";
-            filter.HandleCreated += delegate { Theme.Cue(filter,"Поиск по библиотеке"); };
-            favorites = Put(new CheckBox(),16,84,224,28,"Только избранные");
-            library = Put(new ListBox {IntegralHeight=false},16,120,224,330,"");
-            library.AccessibleName = "Игры";
-            var menu = new ContextMenuStrip();
-            menu.Items.Add("Убрать из библиотеки", null, delegate {
-                GameProfile g = Current;
-                if (g == null || monitor.Active.ContainsKey(g)) return;
-                if (MessageBox.Show(this, "Удалить профиль и историю «" + g.Name + "»? Файлы игры останутся на компьютере.",
-                    "Убрать из библиотеки", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
-                    MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
-                monitor.Games.Remove(g);
-                monitor.Save();
-                Rebuild(null);
-            });
-            library.ContextMenuStrip = menu;
-            library.MouseDown += delegate(object sender, MouseEventArgs e) {
-                if (e.Button == MouseButtons.Right) library.SelectedIndex = library.IndexFromPoint(e.Location);
-            };
-            scan = Put(new Button(),16,460,224,34,"Найти установленные");
-            Put(new Button(),16,503,224,34,"Добавить EXE").Click += delegate { Pick(null); };
-            error = Put(new Label(),16,546,224,49,"");
-            error.ForeColor = Theme.Amber;
-            title = Put(new Label(),258,14,360,32,""); title.Font = Theme.FB(18);
-            star = Put(new Button(),624,10,140,33,"В избранное");
-            file = Put(new Label(),258,52,365,37,"");
-            bind = Put(new Button(),624,50,140,32,"Выбрать EXE");
-            Put(new Label(),258,94,260,20,"При запуске игры").ForeColor = Theme.Sub;
-            Put(new Label(),528,94,235,20,"IPv4 сервера • необязательно").ForeColor = Theme.Sub;
-            policy = Put(new ComboBox(),258,116,260,28,"");
+            filter.HandleCreated += delegate { Theme.Cue(filter,"Поиск игр"); };
+            favorites = Put(new CheckBox(),339,12,119,32,"Избранное");
+            favorites.BackColor=Theme.Bg;
+            scan = Put(new Button(),466,10,106,34,"Найти игры");
+            Put(new Button(),580,10,96,34,"+  EXE").Click += delegate { Pick(null); };
+            prev=Put(new Button(),684,10,36,34,"‹");
+            next=Put(new Button(),728,10,36,34,"›");
+            prev.AccessibleName="Предыдущие игры";
+            next.AccessibleName="Следующие игры";
+            prev.Click+=delegate { Choose(Math.Max(0,offset-3)); };
+            next.Click+=delegate { Choose(offset+3); };
+            for(int i=0;i<3;i++)
+            {
+                int index=i;
+                cards[i]=Put(new GameCard(),16+253*i,56,242,128,"");
+                cards[i].Click+=delegate { Choose(offset+index); };
+            }
+            empty = Put(new Label(),16,56,748,128,"");
+            empty.TextAlign=ContentAlignment.MiddleCenter;
+            title = Put(new Label(),16,199,258,33,""); title.Font=Theme.FB(18);
+            star=Put(new Button(),278,195,40,34,"☆");
+            star.AccessibleName="Избранное";
+            sessions=Put(new Button(),331,195,205,34,"");
+            sessions.AccessibleName="Сессия";
+            profile=Put(new Button(),546,195,96,34,"Профиль");
+            profile.Click+=delegate { ShowProfile(!editing); };
+            test=Put(new Button(),652,195,112,34,"Проверить");
+            test.BackColor=Theme.Accent;
+            test.ForeColor=Theme.OnAccent;
+            var metrics=Put(new Card { Radius=17 },16,241,478,218,"");
+            var graph=Put(new Card { Radius=17 },506,241,258,218,"");
+            detailControls=new Control[]{metrics,graph};
+            Caption(metrics,14,12,440,23,"Диагностика соединения",15,true);
+            string[] headings={"Узел","Среднее","Пик","Джиттер","Пропуски"};
+            int[] x={14,163,240,300,382,465};
+            for(int j=0;j<5;j++)
+            {
+                var h=Caption(metrics,x[j],41,x[j+1]-x[j],19,headings[j],12,false);
+                if (j>0) h.TextAlign=ContentAlignment.MiddleRight;
+                for(int i=0;i<3;i++)
+                {
+                    cells[i,j]=Caption(metrics,x[j],64+i*49,x[j+1]-x[j],24,"—",13,true);
+                    if (j>0) cells[i,j].TextAlign=ContentAlignment.MiddleRight;
+                }
+            }
+            for(int i=0;i<3;i++) addresses[i]=Caption(metrics,14,86+i*49,445,18,"",12,false);
+            graphTitle=Caption(graph,14,12,230,24,"Пинг",15,true);
+            last=Caption(graph,12,38,227,40,"—",26,true);
+            last.ForeColor=Theme.Accent;
+            plot=new Panel{BackColor=Theme.Panel};
+            plot.SetBounds(Theme.S(15),Theme.S(85),Theme.S(228),Theme.S(76));
+            graph.Controls.Add(plot);
+            plot.Paint+=Chart;
+            graphInfo=Caption(graph,14,167,230,47,"",12,false);
+            int before=Controls.Count;
+            file = Put(new Label(),20,250,450,31,"");
+            bind = Put(new Button(),472,244,138,32,"Выбрать EXE");
+            remove = Put(new Button(),620,244,144,32,"Убрать игру");
+            remove.Click += delegate { RemoveGame(); };
+            Put(new Label(),20,295,226,20,"При запуске игры");
+            Put(new Label(),270,295,234,20,"IPv4 сервера (необязательно)");
+            Put(new Label(),520,295,230,20,"Сайт для проверки");
+            policy = Put(new ComboBox(),20,321,234,28,"");
             policy.Items.AddRange(new string[]{"Не изменять","Только диагностика","Пауза на время игры","Пауза и диагностика"});
-            ip = Put(new TextBox(),528,116,236,28,""); ip.AccessibleName="IPv4 сервера игры";
-            site = Put(new ComboBox(),258,151,260,28,"");
+            ip = Put(new TextBox(),270,321,234,28,""); ip.AccessibleName="IPv4 сервера игры";
+            site = Put(new ComboBox(),520,321,244,28,"");
             site.Items.Add("Без проверки сайта");
             foreach (string name in Paths.GameNames()) site.Items.Add(name);
             site.AccessibleName = "Сервис для проверки";
-            apply = Put(new Button(),528,149,236,31,"Сохранить профиль");
-            info = Put(new Label(),258,188,506,46,"Пауза затрагивает весь обход. Диагностика отправляет ICMP-пробы шлюзу, 77.88.8.8 и указанному IPv4. Сайт проверяется вручную.");
-            info.ForeColor = Theme.Sub;
-            sessions = Put(new ComboBox(),258,236,310,30,"");
-            sessions.AccessibleName = "Выбор сессии";
-            test = Put(new Button(),578,232,186,34,"Проверить сейчас");
-            values = Put(new Label(),258,278,506,94,"");
-            plot = Put(new Panel(),258,375,506,76,"");
-            plot.Paint += Chart;
-            probe = Put(new Label(),258,460,506,56,"");
-            advice = Put(new Label(),258,518,506,72,"");
-            advice.ForeColor = Theme.Link;
-            filter.TextChanged += delegate { Rebuild(Current); };
-            favorites.CheckedChanged += delegate { Rebuild(Current); };
-            library.SelectedIndexChanged += delegate { if (!loading) SelectGame(); };
-            sessions.SelectedIndexChanged += delegate { if (!loading) Display(); };
+            apply = Put(new Button(),520,397,244,37,"Сохранить профиль");
+            info = Put(new Label(),20,369,482,88,"Пауза затрагивает весь обход. При диагностике ICMP-пробы идут до шлюза, 77.88.8.8 и заданного сервера. Сайт проверяется вручную. Ответ сайта не подтверждает вход в игру.");
+            info.ForeColor=Theme.Sub;
+            editors=Controls.Cast<Control>().Skip(before).ToArray();
+            probe=Put(new Label(),17,473,746,25,"");
+            advice=Put(new Label(),17,506,746,46,"");
+            advice.Font=Theme.FB(14);
+            advice.ForeColor=Theme.Link;
+            error=Put(new Label(),17,559,746,31,"");
+            error.ForeColor=Theme.Amber;
+            filter.TextChanged+=delegate { Rebuild(Current); };
+            favorites.CheckedChanged+=delegate { Rebuild(Current); };
+            sessions.Click += delegate { PickSession(); };
             scan.Click += delegate { scan.Enabled=false; monitor.Scan(); };
             bind.Click += delegate { Pick(Current); };
             star.Click += delegate { var g = Current; if (g != null) { g.Favorite = !g.Favorite; monitor.Save(); Rebuild(g); } };
-            apply.Click += delegate { SaveProfile(); };
+            apply.Click += delegate { if(SaveProfile()) { ShowProfile(false); example=null; FillSessions(null); } };
             test.Click += delegate { CheckNow(); };
             monitor.Changed += RefreshData;
             FormClosed += delegate { monitor.Changed -= RefreshData; };
             Rebuild(null);
         }
 
+        Label Caption(Control parent,int x,int y,int w,int h,string text,int size,bool bold)
+        {
+            var c=new Label {Text=text,AutoEllipsis=true,BackColor=Theme.Panel,UseMnemonic=false,
+                Font=bold ? Theme.FB(size) : Theme.F(size),ForeColor=bold ? Theme.Text : Theme.Sub};
+            c.SetBounds(Theme.S(x),Theme.S(y),Theme.S(w),Theme.S(h));
+            parent.Controls.Add(c);
+            return c;
+        }
+
+        void RemoveGame()
+        {
+            GameProfile g=Current;
+            if(g==null || monitor.Active.ContainsKey(g)) return;
+            if(MessageBox.Show(this,"Удалить профиль и историю «"+g.Name+"»? Файлы игры останутся на компьютере.",
+                "Убрать из библиотеки",MessageBoxButtons.YesNo,MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2)!=DialogResult.Yes) return;
+            monitor.Games.Remove(g);
+            monitor.Save();
+            Rebuild(null);
+        }
+
+        void ShowProfile(bool show)
+        {
+            editing=show;
+            foreach(var c in editors) c.Visible=show;
+            foreach(var c in detailControls) c.Visible=!show;
+            profile.Text=show ? "Назад" : "Профиль";
+        }
+
         void Rebuild(GameProfile selected)
         {
-            loading = true;
-            library.Items.Clear();
-            foreach (var g in monitor.Games.Where(g => (!favorites.Checked || g.Favorite)
+            games=monitor.Games.Where(g=>(!favorites.Checked || g.Favorite)
                 && g.Name.IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0)
-                .OrderByDescending(g=>g.Favorite).ThenBy(g=>g.Name)) library.Items.Add(g);
-            if (selected != null) library.SelectedItem = selected;
-            if (library.SelectedIndex < 0 && library.Items.Count > 0) library.SelectedIndex = 0;
-            loading = false;
-            SelectGame();
+                .OrderByDescending(g=>g.Favorite).ThenBy(g=>g.Name).ToList();
+            Choose(Math.Max(0,games.IndexOf(selected)));
+        }
+
+        void UpdateCards()
+        {
+            for(int i=0;i<3;i++)
+            {
+                var game=offset+i<games.Count ? games[offset+i] : null;
+                cards[i].Bind(game,game!=null && game==Current,game!=null && monitor.Active.ContainsKey(game));
+            }
+            prev.Enabled=offset>0;
+            next.Enabled=offset+3<games.Count;
+            empty.Visible=games.Count==0;
+            empty.Text=monitor.Games.Count==0 ? "Нажмите «Найти игры» или добавьте EXE вручную." : "Ничего не найдено. Измените поиск или фильтр избранного.";
+        }
+
+        void Choose(int index)
+        {
+            if(index<0 || (index>=games.Count && games.Count>0)) return;
+            var target=games.Count==0 ? null : games[index];
+            offset=index/3*3;
+            bool same=target!=null && target==Current;
+            Current=target;
+            UpdateCards();
+            if(!same) SelectGame();
+            else error.Text=monitor.Error;
         }
 
         void Pick(GameProfile game)
@@ -149,7 +237,7 @@ namespace ZapretImproved
                     game.Mode = 0;
                     monitor.Save();
                 }
-                filter.Clear(); favorites.Checked=false; Rebuild(game);
+                filter.Clear(); favorites.Checked=false; Rebuild(game); SelectGame(); ShowProfile(true);
             }
         }
 
@@ -158,12 +246,13 @@ namespace ZapretImproved
             GameProfile g = Current;
             error.Text = monitor.Error;
             example = null;
-            foreach (Control c in new Control[]{bind,star,apply,test,ip,policy,site,sessions}) c.Enabled = g != null;
-            if (g != null && monitor.Active.ContainsKey(g)) apply.Enabled = bind.Enabled = false;
+            ShowProfile(false);
+            foreach (Control c in new Control[]{profile,remove,bind,star,apply,test,ip,policy,site,sessions}) c.Enabled = g != null;
+            if (g != null && monitor.Active.ContainsKey(g)) remove.Enabled = apply.Enabled = bind.Enabled = false;
             title.Text = g == null ? "Выберите или добавьте игру" : g.Name;
             file.Text = g == null ? "Нажмите «Найти установленные» или добавьте файл игры вручную." :
                 g.Source + "  ·  " + (g.Exe.Length == 0 ? "Укажите EXE для автостарта профиля" : Path.GetFileName(g.Exe));
-            star.Text = g!=null && g.Favorite ? "★ В избранном" : "В избранное";
+            star.Text = g!=null && g.Favorite ? "★" : "☆";
             ip.Text = g == null ? "" : g.Server;
             policy.SelectedIndex = g == null ? 0 : g.Mode;
             int group = g == null ? 0 : site.Items.IndexOf(g.Group);
@@ -171,15 +260,24 @@ namespace ZapretImproved
             FillSessions(null);
         }
 
+        void PickSession()
+        {
+            if (Current==null) return;
+            var menu=new ContextMenuStrip();
+            menu.Items.Add("Ручная проверка",null,delegate { historyChoice=null; Display(); });
+            foreach(var session in Current.History)
+            {
+                var item=session;
+                menu.Items.Add(item.ToString(),null,delegate { historyChoice=item; Display(); });
+            }
+            menu.Closed+=delegate { BeginInvoke((MethodInvoker)delegate { menu.Dispose(); }); };
+            menu.Show(sessions,new Point(0,sessions.Height));
+        }
+
         void FillSessions(GameSession keep)
         {
-            loading=true;
-            sessions.Items.Clear();
-            sessions.Items.Add("Ручная проверка");
-            if (Current != null) foreach (var s in Current.History) sessions.Items.Add(s);
-            sessions.SelectedIndex = keep != null && sessions.Items.Contains(keep) ? sessions.Items.IndexOf(keep) :
-                sessions.Items.Count>1 && example==null ? 1 : 0;
-            loading=false;
+            historyChoice=Current==null ? null : Current.History.Contains(keep) ? keep :
+                example==null ? Current.History.FirstOrDefault() : null;
             Display();
         }
 
@@ -191,13 +289,14 @@ namespace ZapretImproved
                 scan.Enabled=true;
                 Rebuild(Current);
             }
+            UpdateCards();
             if (Current == null) return;
             var g = Current;
             bool active = monitor.Active.ContainsKey(g);
             title.Text = (active ? "● " : "") + g.Name;
-            apply.Enabled = bind.Enabled = !active;
-            if (sessions.Items.Count!=g.History.Count+1 || (g.History.Count>0 && sessions.Items[1]!=g.History[0]))
-                FillSessions(Selected);
+            remove.Enabled = apply.Enabled = bind.Enabled = !active;
+            if (historyChoice!=null && !g.History.Contains(historyChoice)) FillSessions(null);
+            else if (active && Selected==null) FillSessions(monitor.Active[g]);
             else Display();
         }
 
@@ -223,7 +322,8 @@ namespace ZapretImproved
             if (!GameProbe.ValidAddress(address)) { error.Text="Проверьте адрес сервера."; return; }
             string group = site.SelectedIndex>0 ? site.Text : "";
             var sample=new GameSession{Server=address, Gateway=GameProbe.Router()};
-            example=sample; sessions.SelectedIndex=0;
+            ShowProfile(false);
+            example=sample; historyChoice=null; Display();
             test.Enabled=false;
             try
             {
@@ -248,20 +348,36 @@ namespace ZapretImproved
         void Display()
         {
             var s=Selected;
-            if (s==null)
+            sessions.Text=historyChoice==null ? "Ручная проверка  ▾" :
+                (Current!=null && monitor.Active.ContainsKey(Current) && monitor.Active[Current]==s ?
+                "Сейчас в игре" : s.Started.ToString("dd.MM   HH:mm"))+"    ▾";
+            string[] nodes={"Шлюз","Внешний узел","Игровой сервер"};
+            var measures=s==null ? null : new[]{s.Local,s.External,s.Match};
+            string[] hosts=s==null ? null : new[]{s.Gateway,GameProbe.Reference,s.Server};
+            for(int i=0;i<3;i++)
             {
-                values.Text = "Данных пока нет. Выберите игру и нажмите «Проверить сейчас».";
-                probe.Text = advice.Text = "";
+                var m=s==null ? null : measures[i];
+                cells[i,0].Text=nodes[i];
+                bool ok=m!=null && m.Replies>0;
+                cells[i,1].Text=ok ? (m.Sum/(double)m.Replies).ToString("0.#")+" мс" : "—";
+                cells[i,2].Text=ok ? m.Peak+" мс" : "—";
+                cells[i,3].Text=ok && m.Pairs>0 ? (m.Diff/(double)m.Pairs).ToString("0.#")+" мс" : "—";
+                cells[i,4].Text=ok ? (100.0*(m.Count-m.Replies)/m.Count).ToString("0.#")+"%" : "—";
+                cells[i,4].ForeColor=ok ? (m.Count==m.Replies ? Theme.Accent : Theme.Amber) : Theme.Sub;
+                addresses[i].Text=s==null ? "" : hosts[i]=="" ? (i==0 ? "Шлюз не определён" : "IPv4 не указан в профиле") :
+                    hosts[i]+"  ·  "+(m.Count==0 ? "нет проб" : !ok ? "нет ответов ICMP" : "ответов "+m.Replies+" из "+m.Count);
             }
-            else
-            {
-                values.Text="Среднее / пик  ·  джиттер  ·  без ответа  ·  серии пропусков\n"+
-                    "Шлюз     "+s.Local.Summary()+"\nВнешний узел     "+s.External.Summary()+
-                    "\nСервер игры     "+s.Match.Summary();
-                probe.Text=(s.Server=="" ? "График до 77.88.8.8" : "График до "+s.Server)+"  ·  "+
-                    s.Seconds+" с  ·  "+s.Site+"\nСерия — от трёх пропусков после ответа. HTTP не проверяет вход.";
-                advice.Text=s.Advice();
-            }
+            var series=s==null ? null : s.Server=="" ? s.External : s.Match;
+            graphTitle.Text=s==null || s.Server=="" ? "Пинг до внешнего узла" : "Пинг до сервера игры";
+            last.Text=series==null || series.Last<0 ? "—" : series.Last+" мс";
+            graphInfo.Text=s==null ? "Нет данных" : "Последних проб: "+series.Trend.Count+"\nСерий пропусков: "+series.Gaps;
+            probe.Text=s==null ? "Веб-сервис  ·  Нет результата" : "Веб-сервис  ·  "+
+                (s.Site.Length==0 ? "не проверен" : s.Site)+"     •     "+TimeSpan.FromSeconds(s.Seconds).ToString(@"hh\:mm\:ss");
+            advice.Text=s==null ? "Выберите игру и нажмите «Проверить». Укажите адрес сервера и сайт в профиле игры." : s.Advice();
+            if(s!=null && s.Match.Replies>0 && s.Match.Replies<s.Match.Count &&
+                s.Local.Replies>0 && s.Local.Replies==s.Local.Count && s.External.Replies>0 && s.External.Replies==s.External.Count)
+                advice.Text="Пропуски только до узла игры. Сравните с показателями в матче — сервер может ограничивать ответы ICMP.";
+            if(s!=null && s.Server!="" && s.Match.Count>0 && s.Match.Replies==0) last.Text="Нет ответа";
             plot.Invalidate();
         }
 
@@ -277,7 +393,7 @@ namespace ZapretImproved
             for(int i=0;i<a.Count;i++)
             {
                 float h = a[i]<0 ? 6 : 2+(plot.Height-6)*a[i]/peak;
-                e.Graphics.FillRectangle(a[i]<0 ? no : yes, i*step, plot.Height-h, Math.Max(1,step-2),h);
+                e.Graphics.FillRectangle(a[i]<0 ? no : yes, i*step, plot.Height-h, Math.Max(1,step-1),h);
             }
         }
     }

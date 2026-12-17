@@ -1,5 +1,7 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
+using System.Windows.Forms;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Web.Script.Serialization;
@@ -54,10 +56,26 @@ static class GameChecks
         GameLibrary.Save(path,games);
         var loaded=GameLibrary.Load(path);
         Assert(loaded[0].History[0].External.Replies==v.Replies,"profile storage");
+        loaded[0].Name="Counter-Strike 2";
+        loaded[0].Favorite=true;
+        loaded[1].Name="Fortnite";
+        loaded.Add(new GameProfile{Name="Dota 2", Source="Steam"});
+        var demo=new GameSession{Server="192.0.2.21",Gateway="192.168.1.1",Seconds=570,Site="store.steampowered.com · HTTP 200"};
+        for (int i=0;i<114;i++) GameMonitor.Record(demo,new int[]{1+i%3,17+i%4,i>=71 && i<=73 ? -1 : 34+(i*7%11)+(i%23==0 ? 18 : 0)});
+        loaded[0].History.Insert(0,demo);
         using (var form = new GamesWindow(new GameMonitor(loaded)))
         using (var panel = new System.Windows.Forms.Panel { Size=form.ClientSize, BackColor=Theme.Bg })
         using (var image = new Bitmap(panel.Width,panel.Height))
         {
+            var covers=form.Controls.OfType<GameCard>().ToArray();
+            Assert(covers.Length==3 && covers[0].Selected && covers[0].Game.Name=="Counter-Strike 2","Three covers and favorite first");
+            var query=form.Controls.OfType<TextBox>().First();
+            query.Text="Fortnite";
+            Assert(covers[0].Game.Name=="Fortnite" && covers[1].Game==null,"Filtered game");
+            query.Text="not-found";
+            Assert(covers.All(c=>c.Game==null),"No stale card");
+            query.Clear();
+            Assert(covers[0].Selected && covers[0].Game.Name=="Counter-Strike 2","Selection restored");
             while (form.Controls.Count>0) panel.Controls.Add(form.Controls[0]);
             panel.CreateControl();
             panel.DrawToBitmap(image,panel.ClientRectangle);
