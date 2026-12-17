@@ -130,7 +130,7 @@ function Invoke-Doctor($s) {
     P '[+] Интернет есть.'
     if ($pf.Missing) {
         P ('[-] Нет файлов обхода: {0}.' -f ($pf.Missing -join ', '))
-        V 'nofiles' 'Антивирус удалил файлы обхода. Нажмите «Вернуть файлы» — программа скачает их заново и добавит исключение.'
+        V 'nofiles' 'Не хватает файлов. Проверьте журнал защиты Windows перед восстановлением.'
         return $true
     }
     P '[+] Файлы обхода на месте.'
@@ -222,7 +222,6 @@ function Export-MySettings($s) {
     $c = [ordered]@{}
     foreach ($k in $CfgKeys) { $c[$k] = $s[$k] }
     $c.tray = [bool](Test-TrayAutostart)
-    $c.defender = [bool]((Test-DefenderActive) -and (Test-DefenderExcluded))
     $o = [ordered]@{
         app = 'zapret-improved'; kind = 'my-settings'; v = 1
         version = (Get-AppVersion); saved = (Get-Date).ToString('yyyy-MM-dd HH:mm')
@@ -248,10 +247,6 @@ function Import-MySettings($s) {
     $has = { param($k) ($c.PSObject.Properties.Name -contains $k) -and ($null -ne $c.$k) }
     P ('Файл настроек от {0} (версия программы {1}).' -f $j.saved, $j.version)
 
-    # Защитник — первым, пока он не тронул файлы обхода
-    if ((& $has 'defender') -and $c.defender -and (Test-DefenderActive)) {
-        if (Add-DefenderExclusion) { P 'Папка программы добавлена в исключения Защитника Windows.' }
-    }
     if ((& $has 'games') -and [bool]$c.games -ne [bool]$s.games) { Set-GamesMode ([bool]$c.games) }
 
     $s = Get-Settings
@@ -331,34 +326,19 @@ function Start-Pause($s, [string]$reason, [int]$minutes) {
     Stop-Zapret
 }
 
-# Исключение в антивирусе и возврат удалённых файлов. Возвращает $true, если файлы на месте.
+# Возврат файлов без изменения настроек защиты.
 function Repair-Antivirus($s) {
-    if ((Test-DefenderActive) -and (Test-DefenderExclusionsBlocked)) {
-        P 'Этим компьютером управляет организация: администратор запретил добавлять исключения в Защитник.'
-        P 'Защитник будет удалять файлы обхода, что бы ни делала программа. Тут поможет только администратор компьютера.'
-        return $false
-    }
-    if (Test-DefenderActive) {
-        if (Add-DefenderExclusion) { P 'Папка программы в исключениях Защитника Windows: он больше не будет удалять файлы обхода.' }
-        else { P 'Не получилось добавить исключение в Защитник (подробности в журнале). Добавьте папку вручную: Безопасность Windows → Защита от вирусов и угроз → Управление настройками → Исключения.' }
-    }
-    $others = @(Get-OtherAntivirus)
-    if ($others.Count) {
-        P 'У вас стоит другой антивирус. В него исключение нужно добавить вручную, иначе он снова удалит файлы:'
-        foreach ($a in $others) { P ('  ' + (Get-AntivirusHint $a)) }
-        P '  (названия пунктов в вашей версии могут немного отличаться)'
-    }
     $miss = @(Get-MissingCoreFiles)
     if (-not $miss.Count) {
-        if (-not $others.Count) { P 'Файлы обхода на месте.' }
+        P 'Файлы обхода на месте.'
         return $true
     }
-    P ('Антивирус удалил: {0}.' -f ($miss -join ', '))
+    P ('Отсутствуют: {0}.' -f ($miss -join ', '))
     $n = Restore-ZapretFiles { param($t) P $t }
     Start-Sleep -Seconds 5   # Защитник удаляет не сразу — смотрим, остались ли файлы
     $miss = @(Get-MissingCoreFiles)
     if ($miss.Count) {
-        P ('Файлы снова пропали: {0}. Их удаляет антивирус — добавьте исключение (см. выше) и нажмите ещё раз.' -f ($miss -join ', '))
+        P ('Файлы снова пропали: {0}. Проверьте журнал защиты Windows.' -f ($miss -join ', '))
         return $false
     }
     P ('Готово: вернул файлов — {0}.' -f $n)
@@ -536,7 +516,14 @@ $ok = $true
 try {
     if (-not (Test-Admin)) { throw 'нужны права администратора' }
     $s = Get-Settings
+    . (Join-Path $PSScriptRoot 'snapshots.ps1')
+    if ($Action -in @('lists','importcfg','update','migrate','sharecode','site')) { Save-LocalSnapshot $s $Action }
     switch ($Action) {
+        'restorecopy' {
+            Restore-LocalSnapshot $s $Arg
+            P 'Списки и параметры восстановлены.'
+            $ok = Restart-IfOn $s
+        }
         'on'       { $ok = Turn-On $s }
         'off'      {
             Stop-Zapret -Full

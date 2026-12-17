@@ -296,6 +296,7 @@ namespace ZapretImproved
                 if (s.B("checkDiscord", true)) groups.Add("Discord");
                 if (groups.Count == 0) { groups.Add("YouTube"); groups.Add("Discord"); }
                 List<SiteResult> key = SiteTester.Test(SiteTester.Targets(groups), 10);
+                if (key.Count == 0) { History.Add("unknown"); return 0; }
                 bool failed = false;
                 foreach (SiteResult r in key) if (!r.Ok) failed = true;
                 if (!failed)
@@ -307,7 +308,7 @@ namespace ZapretImproved
                         Settings.Save(c2);
                     }
                     SetState(s, "ok", "Сторож: всё открывается");
-                    History.Add("ok");
+                    History.Add("ok", key);
                     NetStrategies.Remember(s, s.S("netName"), s.Strategy);
                     return 0;
                 }
@@ -318,7 +319,7 @@ namespace ZapretImproved
                 foreach (string k in s.S("lastPickFailed").Split(',')) if (k.Trim().Length > 0) known.Add(k.Trim());
                 bool fresh = false;
                 foreach (SiteResult r in key) if (!r.Ok && !known.Contains(r.T.Name)) fresh = true;
-                History.Add(fresh ? "fail" : "ok");
+                History.Add(fresh ? "fail" : "partial", key);
                 return RunScript("-FailedCheck");
             }
             catch (Exception ex)

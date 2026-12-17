@@ -7,3 +7,5 @@ improved/*.log
 improved/last-autopick.txt
 improved/autopick.lock
 *.old
+
+/settings-history/

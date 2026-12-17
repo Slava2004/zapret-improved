@@ -616,28 +616,41 @@ namespace ZapretImproved
         }
     }
 
-    // История за неделю: сторож при каждом запуске дописывает строку «2026-10-13T21:40 ok».
+    // История за 30 дней: сторож при каждом запуске дописывает строку «2026-10-13T21:40 ok».
     // Состояния: ok — всё открывалось; fail — не открывалось (дальше чинит watchdog.ps1);
     // down — обход упал (сторож поднял); offline — нет интернета; pause — пауза; off — обход выключен.
     static class History
     {
-        public static void Add(string state)
+        internal static string GroupState(List<SiteResult> results, string group)
+        {
+            int good = 0, count = 0;
+            foreach (SiteResult item in results)
+            {
+                if (item.T.Group != group) continue;
+                count++;
+                if (item.Ok) good++;
+            }
+            return count == 0 ? "-" : good == count ? "ok" : good == 0 ? "fail" : "partial";
+        }
+
+        public static void Add(string state, List<SiteResult> results = null)
         {
             try
             {
+                if (results != null) state += " " + GroupState(results, "YouTube") + " " + GroupState(results, "Discord");
                 File.AppendAllText(Paths.HistoryFile, DateTime.Now.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + state + "\r\n", Encoding.ASCII);
-                if (new FileInfo(Paths.HistoryFile).Length > 256 * 1024)
+                if (new FileInfo(Paths.HistoryFile).Length > 512 * 1024)
                 {
                     List<string> keep = new List<string>();
-                    DateTime from = DateTime.Now.AddDays(-8);
-                    foreach (KeyValuePair<DateTime, string> kv in Load(from)) keep.Add(kv.Key.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + kv.Value);
+                    DateTime from = DateTime.Now.AddDays(-31);
+                    foreach (KeyValuePair<DateTime, string> kv in Load(from, -1)) keep.Add(kv.Key.ToString("yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture) + " " + kv.Value);
                     if (keep.Count > 0) File.WriteAllLines(Paths.HistoryFile, keep.ToArray(), Encoding.ASCII);
                 }
             }
             catch { }
         }
 
-        public static List<KeyValuePair<DateTime, string>> Load(DateTime from)
+        public static List<KeyValuePair<DateTime, string>> Load(DateTime from, int column = 1)
         {
             List<KeyValuePair<DateTime, string>> r = new List<KeyValuePair<DateTime, string>>();
             try
@@ -653,7 +666,9 @@ namespace ZapretImproved
                     if (p.Length < 2) continue;
                     DateTime t;
                     if (!DateTime.TryParseExact(p[0], "yyyy-MM-ddTHH:mm", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t)) continue;
-                    if (t >= from) r.Add(new KeyValuePair<DateTime, string>(t, p[1]));
+                    if (t < from || t > DateTime.Now || column >= p.Length) continue;
+                    string value = column < 0 ? l.Substring(17) : p[column];
+                    if (value != "-") r.Add(new KeyValuePair<DateTime, string>(t, value));
                 }
             }
             catch { }

@@ -305,8 +305,8 @@ namespace ZapretSetup
             lnkDir.Visible = existing == null;
             lnkDir.LinkClicked += delegate { ChooseDir(); };
             chkAv = Add(new CheckBox(), 24, 176, 432, 44);
-            chkAv.Text = "Добавить папку в исключения Защитника Windows (иначе он может по ошибке удалить сетевой фильтр)";
-            chkAv.Checked = true;
+            chkAv.Text = "Добавить папку в исключения Защитника Windows (защита папки будет снижена)";
+            chkAv.Checked = false;
             chkAv.ForeColor = Text1;
             bar = Add(new ProgressBar(), 24, 232, 432, 8);
             bar.Visible = false;

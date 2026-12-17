@@ -418,8 +418,9 @@ namespace ZapretImproved
             wTray = Place(more, new CheckRow(), 16, 92, 404, 26);
             wTray.Text = "Значок у часов";
             wAv = Place(more, new CheckRow(), 16, 120, 404, 26);
-            wAv.Text = "Исключение в Защитнике Windows, чтобы он не удалял обход";
-            tips.SetToolTip(wAv, "Защитник иногда по ошибке удаляет сетевой фильтр. Папка программы попадёт в его исключения.");
+            wAv.Checked = false;
+            wAv.Text = "Исключить папку из проверок Защитника Windows";
+            tips.SetToolTip(wAv, "Это снижает защиту папки программы. По умолчанию выключено.");
 
             btnStart = FlatButton.Primary("Начать");
             Place(pgWelcome, btnStart, 24, 498, 432, 52);
@@ -1130,7 +1131,7 @@ namespace ZapretImproved
                     taskOkBalloon = text;
                     if (dnsHint.Length > 0 && Visible) OfferDns();   // Telegram и др.: провайдер подменяет адреса
                     return;   // всё в порядке — остаёмся на главном экране
-                case "nofiles": SetDone("bad", "Антивирус удалил файлы обхода", null, text, "Вернуть файлы", delegate { GoMain(); StartTask("antivirus", "", "Возвращаю файлы обхода"); }, "Закрыть", GoMain, null, null, null); break;
+                case "nofiles": SetDone("bad", "Не хватает файлов обхода", null, text, "Вернуть файлы", delegate { GoMain(); StartTask("antivirus", "", "Возвращаю файлы обхода"); }, "Закрыть", GoMain, null, null, null); break;
                 case "paused": SetDone("warn", "Обход на паузе", null, text, "Продолжить", delegate { GoMain(); StartTask("resume", "", "Снимаю паузу"); }, "Закрыть", GoMain, null, null, null); break;
                 case "stopped": case "off": SetDone("warn", "Обход выключен", null, text, "Включить обход", delegate { GoMain(); StartTask("on", "", "Включаю обход"); }, "Закрыть", GoMain, null, null, null); break;
                 case "repick": SetDone("bad", "Нужен другой способ обхода", null, text, "Подобрать заново", repick, "Закрыть", GoMain, null, null, null); break;
@@ -1166,7 +1167,7 @@ namespace ZapretImproved
         {
             Settings s = Settings.Load();
             List<KeyValuePair<DateTime, string>> data = History.Load(DateTime.Today.AddDays(-6));
-            hChart.SetData(data);
+            hChart.SetData(7, data);
             hSummary.Text = HistoryChart.Summary(data, s.B("watchdog", false) && Sys.TaskExists(Paths.WatchdogTask));
             ShowPage(pgHistory);
         }
@@ -1927,7 +1928,7 @@ namespace ZapretImproved
                             "Попробовать ещё раз", Retry, ReportText(), report, null, null, null);
                     else
                         SetDone("bad", "Антивирус мешает обходу", null,
-                            "Антивирус удалил или заблокировал сетевой фильтр (winws/winws2, WinDivert). Это ложная тревога: такие программы всегда так выглядят для антивируса.\n\nНажмите «Вернуть файлы»: программа добавит свою папку в исключения Защитника Windows, скачает удалённые файлы с GitHub с проверкой и снова включит обход. Если у вас другой антивирус, она подскажет, где добавить исключение.",
+                            "Не хватает файлов сетевого фильтра. Проверьте журнал защиты Windows и источник файлов. Кнопка «Вернуть файлы» повторно загрузит их без изменения исключений.",
                             "Вернуть файлы", delegate { GoMain(); StartTask("antivirus", "", "Возвращаю файлы обхода"); }, "Открыть папку", delegate { Sys.OpenWith("explorer.exe", "\"" + Paths.Root + "\""); }, null, null, null);
                     break;
                 case "unsupported":
@@ -2193,151 +2194,4 @@ namespace ZapretImproved
         }
     }
 
-    // Неделя по часам: строка — день (сегодня сверху), клетка — час
-    class HistoryChart : Control
-    {
-        Dictionary<DateTime, string[]> days = new Dictionary<DateTime, string[]>();
-
-        public HistoryChart()
-        {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-            BackColor = Theme.Panel;
-        }
-
-        // Итог часа: были сбои и час ими кончился (или их больше) — fail; сбои, но починили — fixed
-        static Dictionary<DateTime, string[]> ByHour(List<KeyValuePair<DateTime, string>> data)
-        {
-            Dictionary<DateTime, List<string>> raw = new Dictionary<DateTime, List<string>>();
-            foreach (KeyValuePair<DateTime, string> kv in data)
-            {
-                DateTime h = new DateTime(kv.Key.Year, kv.Key.Month, kv.Key.Day, kv.Key.Hour, 0, 0);
-                if (!raw.ContainsKey(h)) raw[h] = new List<string>();
-                raw[h].Add(kv.Value);
-            }
-            Dictionary<DateTime, string[]> r = new Dictionary<DateTime, string[]>();
-            foreach (KeyValuePair<DateTime, List<string>> kv in raw)
-            {
-                List<string> l = kv.Value;
-                int bad = 0, good = 0;
-                foreach (string x in l) { if (x == "fail" || x == "down") bad++; if (x == "ok") good++; }
-                string last = l[l.Count - 1];
-                string st;
-                if (bad > 0) st = (last == "fail" || last == "down" || bad > good) ? "fail" : "fixed";
-                else if (good > 0) st = "ok";
-                else if (l.Contains("offline")) st = "offline";
-                else if (l.Contains("pause")) st = "pause";
-                else st = "off";
-                DateTime d = kv.Key.Date;
-                if (!r.ContainsKey(d)) r[d] = new string[24];
-                r[d][kv.Key.Hour] = st;
-            }
-            return r;
-        }
-
-        public void SetData(List<KeyValuePair<DateTime, string>> data)
-        {
-            days = ByHour(data);
-            Invalidate();
-        }
-
-        static Color ColorOf(string st)
-        {
-            switch (st)
-            {
-                case "ok": return Theme.Accent;
-                case "fixed": return Theme.Amber;
-                case "fail": return Theme.Red;
-                case "offline": return Theme.Muted;
-                case "pause": case "off": return Theme.SwitchOff;
-                default: return Theme.Sep;
-            }
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            Graphics g = e.Graphics;
-            g.Clear(BackColor);
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            int labelW = Theme.S(74), top = Theme.S(22), rowH = Theme.S(28), cellH = Theme.S(18), gap = Theme.S(2);
-            float cellW = (Width - labelW) / 24f;
-            using (Font small = Theme.F(11))
-            using (Font f = Theme.F(12))
-            using (SolidBrush sub = new SolidBrush(Theme.Sub))
-            using (SolidBrush text = new SolidBrush(Theme.Text))
-            {
-                foreach (int h in new int[] { 0, 6, 12, 18 })
-                    g.DrawString(h.ToString("00") + ":00", small, sub, labelW + h * cellW - Theme.S(2), 0);
-                string[] wd = { "Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб" };
-                for (int i = 0; i < 7; i++)
-                {
-                    DateTime d = DateTime.Today.AddDays(-i);
-                    float y = top + i * rowH;
-                    string name = i == 0 ? "Сегодня" : i == 1 ? "Вчера" : wd[(int)d.DayOfWeek] + " " + d.ToString("dd.MM");
-                    g.DrawString(name, f, i == 0 ? text : sub, 0, y + Theme.S(1));
-                    string[] row;
-                    days.TryGetValue(d, out row);
-                    for (int h = 0; h < 24; h++)
-                    {
-                        if (i == 0 && h > DateTime.Now.Hour) break;
-                        string st = row != null ? row[h] : null;
-                        using (SolidBrush b = new SolidBrush(ColorOf(st)))
-                            g.FillRectangle(b, labelW + h * cellW, y, cellW - gap, cellH);
-                    }
-                }
-                // подписи цветов
-                float ly = top + 7 * rowH + Theme.S(6);
-                float lx = 0;
-                string[][] legend = { new string[] { "ok", "работал" }, new string[] { "fixed", "сбой, сторож починил" }, new string[] { "fail", "не работал" },
-                                      new string[] { "offline", "нет интернета" }, new string[] { "off", "выключен" } };
-                foreach (string[] it in legend)
-                {
-                    using (SolidBrush b = new SolidBrush(ColorOf(it[0]))) g.FillRectangle(b, lx, ly + Theme.S(3), Theme.S(10), Theme.S(10));
-                    g.DrawString(it[1], small, sub, lx + Theme.S(13), ly);
-                    lx += Theme.S(13) + g.MeasureString(it[1], small).Width + Theme.S(8);
-                    if (lx > Width - Theme.S(90)) { lx = 0; ly += Theme.S(18); }
-                }
-            }
-        }
-
-        // Понятный вывод: когда чаще всего не работало
-        public static string Summary(List<KeyValuePair<DateTime, string>> data, bool watchdogOn)
-        {
-            if (data.Count == 0)
-                return watchdogOn ? "Пока нет данных: сторож только начал записывать. Загляните сюда через день-два."
-                                  : "История записывается сторожем, а он сейчас выключен. Включите его в настройках — и через день-два здесь будет видно, когда обход работал.";
-            Dictionary<DateTime, string[]> days = ByHour(data);
-            int ok = 0, fixd = 0, fail = 0, offline = 0;
-            int[] byHour = new int[24];
-            foreach (KeyValuePair<DateTime, string[]> kv in days)
-                for (int h = 0; h < 24; h++)
-                {
-                    string st = kv.Value[h];
-                    if (st == "ok") ok++;
-                    else if (st == "fixed") { fixd++; byHour[h]++; }
-                    else if (st == "fail") { fail++; byHour[h]++; }
-                    else if (st == "offline") offline++;
-                }
-            StringBuilder b = new StringBuilder();
-            if (fail + fixd == 0) b.Append("За это время обход ни разу не ломался.");
-            else
-            {
-                b.Append("Часов со сбоями: " + (fail + fixd) + " из " + (ok + fail + fixd));
-                if (fixd > 0) b.Append(", из них " + fixd + " сторож починил сам");
-                b.Append(".");
-                int best = 0, bestH = 0;
-                for (int h = 0; h < 24; h++)
-                {
-                    int sum = byHour[h] + byHour[(h + 1) % 24] + byHour[(h + 2) % 24];
-                    if (sum > best) { best = sum; bestH = h; }
-                }
-                if (fail + fixd >= 3 && best * 10 >= (fail + fixd) * 6)
-                    b.Append(" Чаще всего — с " + bestH + " до " + ((bestH + 3) % 24) + " ч. Если так каждый день, дело в провайдере: в это время он сильнее ограничивает, компьютер тут ни при чём.");
-                else if (fail > 0)
-                    b.Append(" Сбои в разное время. Если сторож не справляется, нажмите «Проверить» на главном экране.");
-            }
-            if (offline > 0) b.Append(" Интернета не было вовсе: " + offline + " ч.");
-            if (!watchdogOn) b.Append(" Сторож сейчас выключен, поэтому новые часы не записываются.");
-            return b.ToString();
-        }
-    }
 }
