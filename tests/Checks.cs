@@ -20,6 +20,7 @@ class Checks
     static void Main()
     {
         Application.EnableVisualStyles();
+        GameChecks.Run();
         MainForm.TestLayout(Paths.Root);
         Console.WriteLine("OK layout 100/125/150");
         var results = new List<SiteResult>();

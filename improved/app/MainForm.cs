@@ -145,6 +145,7 @@ namespace ZapretImproved
             BuildHistory();
             BuildSystemPage();
             BuildTray();
+            gamesMonitor = new GameMonitor();
 
             try { exeStamp = File.GetLastWriteTimeUtc(Application.ExecutablePath); } catch { }
 
@@ -296,7 +297,7 @@ namespace ZapretImproved
             tips.SetToolTip(tYt, "Подбор и сторож будут следить, чтобы открывался YouTube");
             tips.SetToolTip(tDc, "Подбор и сторож будут следить, чтобы открывался Discord (голосовые каналы обходятся всегда)");
             tips.SetToolTip(tTg, "Обход для сайтов Telegram и прокси прямо на этом компьютере для приложения Telegram Desktop");
-            tips.SetToolTip(tGames, "Выбрать свои игры: обход для игровых серверов и проверка, что сервер именно этой игры отвечает");
+            tips.SetToolTip(tGames, "Общий режим для игровых портов и проверка сайтов. Для профилей нажмите «Игры» в верхнем меню.");
 
             btnCheck.Click += delegate { StartTask("check", "", "Проверяю сайты"); };
             btnRepick.Click += delegate { StartRepick("fast"); };
@@ -381,7 +382,7 @@ namespace ZapretImproved
                 SetTile(wGames, a.Length > 0, true);
             };
             tips.SetToolTip(wTg, "Включит прокси прямо на компьютере: Telegram попросит нажать «Подключиться»");
-            tips.SetToolTip(wGames, "Выберите свои игры: программа будет проверять их серверы и подберёт способ, с которым они работают");
+            tips.SetToolTip(wGames, "Выбор определяет сайты для проверки. Игровые порты включаются для всех игр.");
 
             Card more = NewCard(pgWelcome, 24, 290, 432, 158);
             Lbl(more, 16, 12, 400, 18, "Ещё включится", Theme.F(13), Theme.Sub);
@@ -854,6 +855,7 @@ namespace ZapretImproved
             if (wizard || busy) return;
             bool vpnUp = Net.VpnUp();
             PauseLogic.ClearOverride(s, vpnUp);
+            if (UpdateGamePause(s, vpnUp)) return;
             string act = PauseLogic.Needed(s, vpnUp, 0);
             if (act == null) return;
             // не получилось — не повторяем каждые 5 секунд
@@ -1033,12 +1035,12 @@ namespace ZapretImproved
         {
             List<string> games = SplitGames(s.S("gameList"));
             games.RemoveAll(delegate (string g) { return !Paths.GameNames().Contains(g); });
-            if (games.Count == 0) { tGames.Sub = "● все порты"; tGames.SubColor = Theme.Accent; return; }
+            if (games.Count == 0) { tGames.Sub = "Все игровые порты"; tGames.SubColor = Theme.Sub; return; }
             List<string> bad = new List<string>();
             foreach (string g in games) { string v; if (sum.TryGetValue(g, out v) && v != "✓") bad.Add(g); }
             if (bad.Count > 0) { tGames.Sub = bad.Count == 1 ? "● не отвечает " + bad[0] : "● не отвечают игры: " + bad.Count; tGames.SubColor = Theme.Red; return; }
             tGames.Sub = "● " + (games.Count <= 2 ? string.Join(", ", games.ToArray()) : games[0] + " и ещё " + (games.Count - 1));
-            tGames.SubColor = Theme.Accent;
+            tGames.SubColor = games.TrueForAll(g => sum.ContainsKey(g)) ? Theme.Accent : Theme.Sub;
         }
 
         // Выбор игр. Возвращает список через запятую, «-» — обход для игр без конкретных игр, "" — выключить, null — отмена.
@@ -1061,7 +1063,7 @@ namespace ZapretImproved
                 f.ForeColor = Theme.Text;
                 f.Font = Theme.F(13);
                 f.HandleCreated += delegate { Theme.DarkTitle(f.Handle); };
-                Lbl(f, 16, 12, 388, 44, "Отметьте, во что играете. Программа включит обход для игр и будет проверять, что отвечают серверы именно этих игр.", Theme.F(13), Theme.Sub);
+                Lbl(f, 16, 12, 388, 44, "Отметьте, во что играете. Программа включит обход для игр и будет проверять, сайты и службы входа выбранных игр.", Theme.F(13), Theme.Sub);
                 List<CheckRow> rows = new List<CheckRow>();
                 int y = top;
                 foreach (string n in names)
@@ -1292,6 +1294,7 @@ namespace ZapretImproved
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            if (gamesMonitor != null && gamesMonitor.Active.Count>0) gamesMonitor.Save();
             try { timer.Stop(); } catch { }
             try { notify.Visible = false; notify.Dispose(); } catch { }
             base.OnFormClosed(e);
@@ -1312,7 +1315,7 @@ namespace ZapretImproved
             try
             {
                 Settings s = Settings.Load();
-                if (PauseLogic.Reason(s).Length > 0 && !(s.B("watchdog", false) && Sys.TaskExists(Paths.WatchdogTask)))
+                if (PauseLogic.Reason(s) == "game" || (PauseLogic.Reason(s).Length > 0 && !(s.B("watchdog", false) && Sys.TaskExists(Paths.WatchdogTask))))
                     Sys.RunScript(Paths.TaskScript, "-Action resume -Out \"" + Path.Combine(Path.GetTempPath(), "zapret-resume.log") + "\"");
             }
             catch { }
@@ -1467,7 +1470,7 @@ namespace ZapretImproved
                 {
                     lblBig.Text = "На паузе"; lblBig.ForeColor = Theme.Amber;
                     tips.SetToolTip(lblSub, "Включить сейчас — кнопкой питания или «Продолжить» в значке у часов");
-                    lblSub.Text = pauseReason == "vpn" ? "Пока включён VPN" : pausedUntil.HasValue ? "До " + pausedUntil.Value.ToString("HH:mm") : "Вернётся сам";
+                    lblSub.Text = pauseReason == "game" ? "Пока запущена игра" : pauseReason == "vpn" ? "Пока включён VPN" : pausedUntil.HasValue ? "До " + pausedUntil.Value.ToString("HH:mm") : "Вернётся сам";
                 }
                 else
                 {
@@ -1740,6 +1743,7 @@ namespace ZapretImproved
         void FinishTask(bool ok)
         {
             SetBusy(false);
+            if (taskAction == "gamepause" && !ok) { pauseRequested = false; retryGamePause = DateTime.Now.AddMinutes(1); }
             try { if (outFile != null) File.Delete(outFile); } catch { }
             outFile = null;
             taskProc = null;
@@ -2115,6 +2119,7 @@ namespace ZapretImproved
             tick++;
             if (tick % 6 == 0 && pgMain.Visible && Visible) RefreshStatus(false);
             else if (tick % 20 == 0) RefreshStatus(false);   // свёрнуто к часам — реже
+            if (tick % 10 == 1 && !wizard) gamesMonitor.Poll();
             if (tick % 10 == 3) { AutoTick(); if (busy) return; }
 
             if (updCheckProc != null)

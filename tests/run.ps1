@@ -9,7 +9,7 @@ $sources = @(Get-ChildItem improved/app/*.cs | ForEach-Object { $_.FullName })
 if ($LASTEXITCODE) { throw 'Application build failed' }
 & $csc /nologo /codepage:65001 /target:winexe /optimize+ "/out:$build\Setup.exe" /win32icon:improved/app.ico /win32manifest:installer/online/manifest.xml /r:System.Web.Extensions.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll installer\online\Setup.cs
 if ($LASTEXITCODE) { throw 'Installer build failed' }
-& $csc /nologo /codepage:65001 /main:Checks "/out:$build\Checks.exe" $refs $sources tests\Checks.cs tests\DashboardChecks.cs
+& $csc /nologo /codepage:65001 /main:Checks "/out:$build\Checks.exe" $refs $sources tests\Checks.cs tests\DashboardChecks.cs tests\GameChecks.cs
 if ($LASTEXITCODE) { throw 'Checks build failed' }
 & "$build\Checks.exe"
 if ($LASTEXITCODE) { throw 'Checks failed' }

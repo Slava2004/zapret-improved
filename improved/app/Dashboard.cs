@@ -150,7 +150,10 @@ namespace ZapretImproved
             btnGear = Btn(pgMain, 341, 9, 118, 36, "Настройки", 14);
             btnGear.Click += delegate { OpenSettings(); };
             history.Fill = systemButton.Fill = btnGear.Fill = Color.Transparent;
-            lblPing = Lbl(pgMain, 465, 16, 299, 24, "", Theme.F(13), Theme.Sub);
+            var gamesNav = Btn(pgMain, 465, 9, 94, 36, "Игры", 14);
+            gamesNav.Fill = Color.Transparent;
+            gamesNav.Click += delegate { OpenGames(); };
+            lblPing = Lbl(pgMain, 566, 16, 198, 24, "", Theme.F(13), Theme.Sub);
             lblPing.TextAlign = ContentAlignment.MiddleRight;
             lblPing.Cursor = Cursors.Hand;
             lblPing.Click += delegate { StartTask("ping", "", "Проверяю пинг"); };

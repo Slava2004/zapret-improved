@@ -475,7 +475,14 @@ function Invoke-PauseAction([string]$what) {
     if (-not $lk) { P 'Сейчас идёт подбор стратегии — попробуйте чуть позже.'; return $false }
     try {
         $s = Get-Settings
+        if ($Arg -eq 'game' -and $what -in 'resume','vpnpause' -and $s.pauseReason -ne 'game') { return $true }
         switch ($what) {
+            'gamepause' {
+                if ($s.pauseReason -or -not $s.wantedOn -or -not (Get-ZapretState).ServiceRunning) { return $false }
+                Start-Pause $s 'game' 3
+                P 'Игровая пауза. После завершения игры обход возобновится.'
+                return $true
+            }
             'pause' {
                 # Arg — минуты; пауза из значка у часов
                 $m = 30; [void][int]::TryParse($Arg, [ref]$m)
@@ -713,6 +720,7 @@ try {
         }
         'exportcfg' { $ok = Export-MySettings $s }
         'importcfg' { $ok = Import-MySettings $s }
+        'gamepause' { $ok = Invoke-PauseAction 'gamepause' }
         'pause'    { $ok = Invoke-PauseAction 'pause' }
         'vpnpause' { $ok = Invoke-PauseAction 'vpnpause' }
         'resume'   { $ok = Invoke-PauseAction 'resume' }

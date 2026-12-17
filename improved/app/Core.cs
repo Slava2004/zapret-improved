@@ -519,7 +519,7 @@ namespace ZapretImproved
             if (!s.B("wantedOn", false) || s.Strategy.Length == 0) return null;
             string r = Reason(s);
             bool vpnPause = s.B("vpnPause", false);
-            if (r == "timer")
+            if (r == "timer" || r == "game")
             {
                 DateTime? u = s.Date("pausedUntil");
                 if (u.HasValue && DateTime.Now < u.Value.AddMinutes(graceMinutes)) return null;
