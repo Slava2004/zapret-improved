@@ -118,15 +118,18 @@ namespace ZapretImproved
             return Place(parent, row, 14, 53 + index * 39, 384, 38);
         }
 
+        bool gameSiteFailure;
+
         void ShowServiceHealth()
         {
             var issues = new List<string>();
-            foreach (Tile row in new Tile[] { tYt, tDc, tTg, tGames })
+            foreach (Tile row in new Tile[] { tYt, tDc, tTg })
             {
                 row.AccessibleDescription = row.Sub;
                 if (row.On && (row.SubColor == Theme.Red || row.SubColor == Theme.Amber))
                     issues.Add(row == tDc ? "Discord" : row.Text);
             }
+            if (gameSiteFailure) issues.Add("Сайты игр");
             if (issues.Count == 0) return;
             lblBig.Text = issues.Count == 1 ? "Сбой · " + issues[0] : "Частичный сбой";
             lblBig.ForeColor = Theme.Amber;
@@ -180,6 +183,7 @@ namespace ZapretImproved
             tDc = Row(services, 1, "Discord и голос");
             tTg = Row(services, 2, "Telegram");
             tGames = Row(services, 3, "Игры");
+            tGames.AccessibleRole = AccessibleRole.ButtonMenu;
 
             Card stats = NewCard(pgMain, 352, 286, 412, 110);
             stats.Radius = 17;

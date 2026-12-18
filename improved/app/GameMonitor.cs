@@ -29,6 +29,11 @@ namespace ZapretImproved
             }
         }
 
+        public IEnumerable<GameProfile> OrderedGames()
+        {
+            return Games.OrderByDescending(g => g.Favorite).ThenBy(g => g.Name);
+        }
+
         public void Save()
         {
             if (readOnly) return;
@@ -111,15 +116,54 @@ namespace ZapretImproved
         bool pauseRequested;
         DateTime retryGamePause;
 
-        void OpenGames()
+        void UpdateGamesRow()
+        {
+            var first = gamesMonitor.OrderedGames().FirstOrDefault();
+            int count = gamesMonitor.Games.Count;
+            tGames.On = count > 0;
+            tGames.SubColor = Theme.Sub;
+            tGames.Sub = count == 0 ? "Добавить игру ›" :
+                first.Name + (count > 1 ? " и ещё " + (count-1) : "") + " ›";
+            tGames.AccessibleDescription = tGames.Sub;
+        }
+
+        ContextMenuStrip GameShortcuts()
+        {
+            var menu = Menus.New();
+            Menus.Item(menu, "Открыть библиотеку", delegate { OpenGames(); });
+            menu.Items.Add(new ToolStripSeparator());
+            foreach (var game in gamesMonitor.OrderedGames())
+            {
+                var target = game;
+                var name = game.ToString();
+                if (name.Length > 48) name = name.Substring(0, 47) + "…";
+                var item = Menus.Item(menu, name.Replace("&", "&&"), delegate { OpenGames(target); });
+                item.ToolTipText = game.Name + " · " + game.Source;
+            }
+            return menu;
+        }
+
+        void ShowGameShortcuts()
+        {
+            if (gamesMonitor.Games.Count == 0) { OpenGames(); return; }
+            var menu = GameShortcuts();
+            menu.Closed += delegate { BeginInvoke((MethodInvoker)delegate { menu.Dispose(); }); };
+            menu.Show(tGames, new System.Drawing.Point(0, tGames.Height));
+        }
+
+        void OpenGames(GameProfile selected = null)
         {
             if (gamesMonitor == null) return;
             if (gamesWindow == null || gamesWindow.IsDisposed)
             {
                 gamesWindow = new GamesWindow(gamesMonitor);
+                gamesWindow.PortsButton.Click += delegate { ChangeGamePorts(); };
+                gamesWindow.LibraryChanged += UpdateGamesRow;
                 gamesWindow.Show(this);
             }
             else { gamesWindow.Show(); gamesWindow.WindowState = FormWindowState.Normal; gamesWindow.Activate(); }
+            if (selected != null) gamesWindow.FocusGame(selected);
+            UpdateGamePorts(Settings.Load(), ParseSummary());
         }
 
         internal static string GameAction(bool playing, bool requested, string reason, bool enabled, bool vpn)

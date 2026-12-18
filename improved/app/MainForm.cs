@@ -285,18 +285,11 @@ namespace ZapretImproved
             tYt.Click += delegate { OnGroupTile(tYt); };
             tDc.Click += delegate { OnGroupTile(tDc); };
             tTg.Click += delegate { OnTelegramTile(); };
-            tGames.Click += delegate
-            {
-                if (busy) return;
-                Settings s = Settings.Load();
-                string a = PickGames(s.S("gameList"), s.B("games", false));
-                if (a == null) return;
-                StartTask("gamelist", a, a.Length > 0 ? "Включаю обход для игр" : "Выключаю обход для игр");
-            };
+            tGames.Click += delegate { ShowGameShortcuts(); };
             tips.SetToolTip(tYt, "Подбор и сторож будут следить, чтобы открывался YouTube");
             tips.SetToolTip(tDc, "Подбор и сторож будут следить, чтобы открывался Discord (голосовые каналы обходятся всегда)");
             tips.SetToolTip(tTg, "Обход для сайтов Telegram и прокси прямо на этом компьютере для приложения Telegram Desktop");
-            tips.SetToolTip(tGames, "Общий режим для игровых портов и проверка сайтов. Для профилей нажмите «Игры» в верхнем меню.");
+            tips.SetToolTip(tGames, "Выберите игру из библиотеки. Выбор карточки не меняет обход.");
 
             btnCheck.Click += delegate { StartTask("check", "", "Проверяю сайты"); };
             btnRepick.Click += delegate { StartRepick("fast"); };
@@ -831,20 +824,32 @@ namespace ZapretImproved
             return r;
         }
 
-        void GamesSub(Settings s, Dictionary<string, string> sum)
+        void ChangeGamePorts()
         {
-            List<string> games = SplitGames(s.S("gameList"));
-            games.RemoveAll(delegate (string g) { return !Paths.GameNames().Contains(g); });
-            if (games.Count == 0) { tGames.Sub = "Все игровые порты"; tGames.SubColor = Theme.Sub; return; }
-            List<string> bad = new List<string>();
-            foreach (string g in games) { string v; if (sum.TryGetValue(g, out v) && v != "✓") bad.Add(g); }
-            if (bad.Count > 0) { tGames.Sub = bad.Count == 1 ? "● не отвечает " + bad[0] : "● не отвечают игры: " + bad.Count; tGames.SubColor = Theme.Red; return; }
-            tGames.Sub = "● " + (games.Count <= 2 ? string.Join(", ", games.ToArray()) : games[0] + " и ещё " + (games.Count - 1));
-            tGames.SubColor = games.TrueForAll(g => sum.ContainsKey(g)) ? Theme.Accent : Theme.Sub;
+            if (busy) return;
+            Settings s = Settings.Load();
+            string a = PickGames(s.S("gameList"), s.B("games", false), gamesWindow);
+            if (a == null || busy) return;
+            StartTask("gamelist", a, a.Length > 0 ? "Включаю обход для игр" : "Выключаю обход для игр");
+        }
+
+        void UpdateGamePorts(Settings s, Dictionary<string, string> sum)
+        {
+            bool on = s.B("games", false);
+            var games = SplitGames(s.S("gameList"));
+            var known = Paths.GameNames();
+            games.RemoveAll(g => !known.Contains(g));
+            var bad = games.FindAll(g => sum.ContainsKey(g) && sum[g] != "✓");
+            gameSiteFailure = on && bad.Count > 0;
+            if (gamesWindow == null || gamesWindow.IsDisposed) return;
+            string status = on ? "включён" : "выключен";
+            if (on && bad.Count > 0) status += " · нет ответа от " + string.Join(", ", bad.ToArray());
+            else if (on && games.Count > 0) status += " · сайты: " + string.Join(", ", games.ToArray());
+            gamesWindow.SetPorts(status, on && bad.Count > 0, busy);
         }
 
         // Выбор игр. Возвращает список через запятую, «-» — обход для игр без конкретных игр, "" — выключить, null — отмена.
-        string PickGames(string current, bool on)
+        string PickGames(string current, bool on, Form owner = null)
         {
             List<string> names = Paths.GameNames();
             List<string> cur = SplitGames(current);
@@ -852,7 +857,7 @@ namespace ZapretImproved
             {
                 int rowH = 30, top = 62;
                 int h = top + (names.Count + 1) * rowH + 96;
-                f.Text = "Игры";
+                f.Text = "Общий режим игровых портов";
                 f.FormBorderStyle = FormBorderStyle.FixedDialog;
                 f.MaximizeBox = f.MinimizeBox = false;
                 f.ShowInTaskbar = false;
@@ -863,7 +868,7 @@ namespace ZapretImproved
                 f.ForeColor = Theme.Text;
                 f.Font = Theme.F(13);
                 f.HandleCreated += delegate { Theme.DarkTitle(f.Handle); };
-                Lbl(f, 16, 12, 388, 44, "Отметьте, во что играете. Программа включит обход для игр и будет проверять, сайты и службы входа выбранных игр.", Theme.F(13), Theme.Sub);
+                Lbl(f, 16, 12, 388, 44, "Любая отметка включает режим для всех игр. Чтобы его выключить, снимите все отметки.", Theme.F(13), Theme.Sub);
                 List<CheckRow> rows = new List<CheckRow>();
                 int y = top;
                 foreach (string n in names)
@@ -875,10 +880,10 @@ namespace ZapretImproved
                     y += rowH;
                 }
                 CheckRow other = Place(f, new CheckRow(), 16, y, 388, 26);
-                other.Text = "Другая игра (просто обход для всех игр)";
+                other.Text = "Общий режим без выбора сайтов";
                 other.Checked = on && cur.Count == 0;
                 y += rowH;
-                Lbl(f, 16, y + 4, 388, 36, "Сами матчи идут по своим портам — их проверить нельзя, поэтому проверяются вход и сайты игры.", Theme.F(12), Theme.Muted);
+                Lbl(f, 16, y + 4, 388, 36, "Список относится к проверке сайтов. Он не ограничивает обход выбранными играми.", Theme.F(12), Theme.Muted);
                 FlatButton ok = FlatButton.Primary("Применить");
                 Place(f, ok, 196, h - 46, 104, 34);
                 FlatButton no = Btn(f, 308, h - 46, 96, 34, "Отмена", 13);
@@ -886,7 +891,7 @@ namespace ZapretImproved
                 no.Click += delegate { f.DialogResult = DialogResult.Cancel; f.Close(); };
                 f.KeyPreview = true;
                 f.KeyDown += delegate (object o, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { f.DialogResult = DialogResult.Cancel; f.Close(); } };
-                if (f.ShowDialog(this) != DialogResult.OK) return null;
+                if (f.ShowDialog(owner ?? this) != DialogResult.OK) return null;
                 List<string> sel = new List<string>();
                 for (int i = 0; i < rows.Count; i++) if (rows[i].Checked) sel.Add(names[i]);
                 if (sel.Count > 0) return string.Join(",", sel.ToArray());
@@ -1179,6 +1184,7 @@ namespace ZapretImproved
         void SetBusy(bool b)
         {
             busy = b;
+            if (gamesWindow != null && !gamesWindow.IsDisposed) gamesWindow.PortsButton.Enabled = !b;
             foreach (Control c in new Control[] { swMain, systemButton, pauseButton, btnGear, tYt, tDc, tTg, tGames, btnCheck, btnRepick, btnSite, txtSite, lnkReport, lnkTg,
                                                   sWd, sTray, sUpd, sDns, sWdSub, sUpdSub, sUpdNotes, sWs, sOther, sStrat, sApply, sFull, sPing, sTgUpd, sReport, sAv, lblPing, mSave, sShare })
                 c.Enabled = !b;
@@ -1304,7 +1310,7 @@ namespace ZapretImproved
                 tYt.On = s.B("checkYouTube", true);
                 tDc.On = s.B("checkDiscord", true);
                 tTg.On = tgOn;
-                tGames.On = s.B("games", false);
+                UpdateGamesRow();
                 if (tYt.On)
                 {
                     GroupSub(tYt, "YouTube", sum, running ? "● следим" : "● выбрано");
@@ -1327,8 +1333,8 @@ namespace ZapretImproved
                     else if (s.B("tgProxy", false)) { tTg.Sub = "● прокси работает"; tTg.SubColor = Theme.Accent; }
                     else GroupSub(tTg, "Telegram", sum, "● включено");
                 }
-                if (tGames.On) GamesSub(s, sum);
-                foreach (Tile t in new Tile[] { tYt, tDc, tTg, tGames })
+                UpdateGamePorts(s, sum);
+                foreach (Tile t in new Tile[] { tYt, tDc, tTg })
                     if (!t.On) { t.Sub = "выключено · нажмите"; t.SubColor = Theme.Sub; }
 
                 if (st.ServiceRunning) ShowServiceHealth();

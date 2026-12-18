@@ -10,6 +10,25 @@ namespace ZapretImproved
     internal sealed class GamesWindow : Form
     {
         readonly GameMonitor monitor;
+        internal readonly Button PortsButton;
+        readonly Label portsStatus;
+        internal event Action LibraryChanged;
+
+        internal void SetPorts(string status, bool failed, bool busy)
+        {
+            portsStatus.Text = "Общий режим игровых портов · " + status;
+            portsStatus.ForeColor = failed ? Theme.Red : Theme.Sub;
+            PortsButton.Enabled = !busy;
+        }
+
+        internal void FocusGame(GameProfile game)
+        {
+            if (!monitor.Games.Contains(game)) return;
+            filter.Clear();
+            favorites.Checked = false;
+            Rebuild(game);
+            ShowProfile(false);
+        }
         readonly GameCard[] cards=new GameCard[3];
         readonly Label[,] cells=new Label[3,5];
         readonly Label[] addresses=new Label[3];
@@ -134,12 +153,16 @@ namespace ZapretImproved
             info = Put(new Label(),20,369,482,88,"Пауза затрагивает весь обход. При диагностике ICMP-пробы идут до шлюза, 77.88.8.8 и заданного сервера. Сайт проверяется вручную. Ответ сайта не подтверждает вход в игру.");
             info.ForeColor=Theme.Sub;
             editors=Controls.Cast<Control>().Skip(before).ToArray();
-            probe=Put(new Label(),17,473,746,25,"");
-            advice=Put(new Label(),17,506,746,46,"");
+            probe=Put(new Label(),17,464,746,21,"");
+            advice=Put(new Label(),17,486,746,40,"");
             advice.Font=Theme.FB(14);
             advice.ForeColor=Theme.Link;
-            error=Put(new Label(),17,559,746,31,"");
+            error=Put(new Label(),17,527,746,22,"");
             error.ForeColor=Theme.Amber;
+            portsStatus=Put(new Label(),17,554,554,36,"");
+            portsStatus.TextAlign=ContentAlignment.MiddleLeft;
+            portsStatus.UseMnemonic=false;
+            PortsButton=Put(new Button(),580,554,184,34,"Порты и сайты…");
             filter.TextChanged+=delegate { Rebuild(Current); };
             favorites.CheckedChanged+=delegate { Rebuild(Current); };
             sessions.Click += delegate { PickSession(); };
@@ -184,9 +207,10 @@ namespace ZapretImproved
 
         void Rebuild(GameProfile selected)
         {
-            games=monitor.Games.Where(g=>(!favorites.Checked || g.Favorite)
+            games=monitor.OrderedGames().Where(g=>(!favorites.Checked || g.Favorite)
                 && g.Name.IndexOf(filter.Text,StringComparison.OrdinalIgnoreCase)>=0)
-                .OrderByDescending(g=>g.Favorite).ThenBy(g=>g.Name).ToList();
+                .ToList();
+            if (LibraryChanged != null) LibraryChanged();
             Choose(Math.Max(0,games.IndexOf(selected)));
         }
 
@@ -373,7 +397,7 @@ namespace ZapretImproved
             graphInfo.Text=s==null ? "Нет данных" : "Последних проб: "+series.Trend.Count+"\nСерий пропусков: "+series.Gaps;
             probe.Text=s==null ? "Веб-сервис  ·  Нет результата" : "Веб-сервис  ·  "+
                 (s.Site.Length==0 ? "не проверен" : s.Site)+"     •     "+TimeSpan.FromSeconds(s.Seconds).ToString(@"hh\:mm\:ss");
-            advice.Text=s==null ? "Выберите игру и нажмите «Проверить». Укажите адрес сервера и сайт в профиле игры." : s.Advice();
+            advice.Text=s==null ? "Выбор игры не меняет обход. Для диагностики нажмите «Проверить»." : s.Advice();
             if(s!=null && s.Match.Replies>0 && s.Match.Replies<s.Match.Count &&
                 s.Local.Replies>0 && s.Local.Replies==s.Local.Count && s.External.Replies>0 && s.External.Replies==s.External.Count)
                 advice.Text="Пропуски только до узла игры. Сравните с показателями в матче — сервер может ограничивать ответы ICMP.";

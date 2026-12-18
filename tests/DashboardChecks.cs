@@ -84,7 +84,17 @@ namespace ZapretImproved
             tYt.Sub = "● открывается";
             tDc.Sub = "● не открывается";
             tTg.Sub = "● прокси работает";
-            tGames.Sub = "выключено · нажмите";
+            gamesMonitor = new GameMonitor(new List<GameProfile>());
+            UpdateGamesRow();
+            if (tGames.On || !tGames.Sub.Contains("Добавить")) throw new Exception("Empty library");
+            gamesMonitor.Games.Add(new GameProfile { Name = "BLACK SOULS" });
+            gamesMonitor.Games.Add(new GameProfile { Name = "BLACK SOULS II" });
+            gamesMonitor.Games.Add(new GameProfile { Name = "Deadlock", Favorite = true });
+            UpdateGamesRow();
+            using (var menu = GameShortcuts())
+                if (menu.Items.Count != 5 || !menu.Items[2].Text.Contains("Deadlock") ||
+                    !tGames.Sub.Contains("Deadlock") || !tGames.On)
+                    throw new Exception("Dashboard library order");
             tYt.SubColor = tTg.SubColor = Theme.Accent;
             tDc.SubColor = Theme.Red;
             tGames.SubColor = Theme.Sub;

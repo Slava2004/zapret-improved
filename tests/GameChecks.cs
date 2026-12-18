@@ -74,6 +74,10 @@ static class GameChecks
             Assert(covers[0].Game.Name=="Fortnite" && covers[1].Game==null,"Filtered game");
             query.Text="not-found";
             Assert(covers.All(c=>c.Game==null),"No stale card");
+            form.SetPorts("выключен", false, false);
+            form.FocusGame(loaded[1]);
+            Assert(query.Text=="" && covers.Any(c=>c.Selected && c.Game==loaded[1]), "Shortcut clears search");
+            form.FocusGame(loaded[0]);
             query.Clear();
             Assert(covers[0].Selected && covers[0].Game.Name=="Counter-Strike 2","Selection restored");
             while (form.Controls.Count>0) panel.Controls.Add(form.Controls[0]);
