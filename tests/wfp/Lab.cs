@@ -38,8 +38,8 @@ class Lab {
             Check(binding!=null,"endpoint conflict");
         }catch{Dispose();throw;}
     }
-    public void Send(int to){
-        p.StandardInput.WriteLine(to);
+    public void Send(){
+        p.StandardInput.WriteLine("send");
         Check(ulong.Parse(Read(p))==endpoint,"endpoint changed during send");
     }
     public void Dispose(){
@@ -56,8 +56,8 @@ class Lab {
         if(tcp)server.Listen(2);
         int dest=((IPEndPoint)server.LocalEndPoint).Port;
         int local;
-        using(var a=new Client("A",v,proto,0,tcp?dest:0))
-        using(var b=new Client("B",v,proto,tcp?0:a.port,tcp?dest:0)){
+        using(var a=new Client("A",v,proto,0,dest))
+        using(var b=new Client("B",v,proto,tcp?0:a.port,dest)){
             local=a.port;
             Check(a.endpoint!=b.endpoint,"distinct endpoints");
             Check(tcp || a.port==b.port,"shared UDP port");
@@ -65,7 +65,7 @@ class Lab {
             Check(!gate.Selected(b.binding,a.endpoint) && !gate.Selected(a.binding,b.endpoint),"wrong association");
             Console.WriteLine("IPv{0} {1} {2}: distinct ALE endpoints, selection OK",v,proto,tcp?"connected":"shared bind");
             foreach(var client in new[]{a,b}){
-               Delivery(client,server,tcp,dest);
+               Delivery(client,server,tcp);
             }
             if(!tcp){
                 var old=b.binding;var ep=b.endpoint;b.Dispose();
@@ -85,8 +85,8 @@ class Lab {
         Check(a.endpoint!=b.endpoint && gate.Selected(a.binding,a.endpoint) && !gate.Selected(b.binding,b.endpoint),"bind only");
     }
  }
- static void Delivery(Client c,Socket server,bool tcp,int dest){
-    c.Send(dest);
+ static void Delivery(Client c,Socket server,bool tcp){
+    c.Send();
     if(!server.Poll(2000000,SelectMode.SelectRead))throw new TimeoutException("Loopback delivery timeout");
     var rx=tcp?server.Accept():server;
     try{
@@ -103,27 +103,27 @@ class Lab {
         server.Bind(new IPEndPoint(ip,0));
         if(tcp)server.Listen(2);
         int dest=((IPEndPoint)server.LocalEndPoint).Port;
-        using(var baseline=new Client("A",v,proto,0,tcp?dest:0))Delivery(baseline,server,tcp,dest);
+        using(var baseline=new Client("A",v,proto,0,dest))Delivery(baseline,server,tcp);
         using(new LoopbackMarker(v,dest))
-        using(var b=new Client("B",v,proto,0,tcp?dest:0)){
+        using(var b=new Client("B",v,proto,0,dest)){
             int shared=tcp?0:b.port;
-            Delivery(b,server,tcp,dest);
+            Delivery(b,server,tcp);
             bool denied=false;
             try{
-                using(var a=new Client("A",v,proto,shared,tcp?dest:0)){
+                using(var a=new Client("A",v,proto,shared,dest)){
                     if(tcp)throw new Exception("Unexpected TCP connect");
-                    a.Send(dest);
+                    a.Send();
                     denied=!server.Poll(600000,SelectMode.SelectRead);
                 }
             }catch(IOException e){if(e.Message!="ERROR AccessDenied")throw;denied=true;}
             Check(denied,"A must be blocked by the test marker");
             if(!tcp){
-                Delivery(b,server,false,dest);
+                Delivery(b,server,false);
                 b.Dispose();
-                using(var replacement=new Client("B",v,proto,shared))Delivery(replacement,server,false,dest);
+                using(var replacement=new Client("B",v,proto,shared,dest))Delivery(replacement,server,false);
             }
         }
-        using(var after=new Client("A",v,proto,0,tcp?dest:0))Delivery(after,server,tcp,dest);
+        using(var after=new Client("A",v,proto,0,dest))Delivery(after,server,tcp);
         Console.WriteLine("WFP AppId marker verified IPv{0} {1}: baseline, A blocked, B delivered, restored",v,proto);
     }
  }

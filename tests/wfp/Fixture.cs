@@ -20,14 +20,15 @@ class Game {
           s.SetSocketOption(SocketOptionLevel.Socket,SocketOptionName.ReuseAddress,true);
         }
         s.Bind(new IPEndPoint(ip,int.Parse(args[2])));
-        if(tcp && args.Length>3)s.Connect(ip,int.Parse(args[3]));
+        var target=args.Length>3 ? new IPEndPoint(ip,int.Parse(args[3])) : null;
+        if(tcp && target!=null)s.Connect(target);
         Console.WriteLine(((IPEndPoint)s.LocalEndPoint).Port+" "+Endpoint(s));
         while(true){
           var line=Console.ReadLine(); if(line==null||line=="exit")break;
-          if(line=="query"){Console.WriteLine(Endpoint(s));continue;}
+          if(target==null)throw new InvalidOperationException("No target");
           byte[] bytes=BitConverter.GetBytes(Endpoint(s));
           if(tcp)s.Send(bytes);
-          else s.SendTo(bytes,new IPEndPoint(ip,int.Parse(line)));
+          else s.SendTo(bytes,target);
           Console.WriteLine(Endpoint(s));
         }
       }
