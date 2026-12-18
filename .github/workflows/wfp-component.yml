@@ -1,0 +1,27 @@
+name: WFP component
+on:
+  push:
+    branches: [codex/wfp-component]
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile WDK inspection component without loading it
+        shell: powershell
+        run: ./experimental/wfp/build.ps1
+  isolation:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check both loopback families in an ephemeral session
+        shell: powershell
+        run: ./tests/wfp/run.ps1 -HostedMarker
