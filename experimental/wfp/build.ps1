@@ -18,7 +18,7 @@ try {
     if ($LASTEXITCODE) { throw 'WDK extraction failed' }
     $km = "$work\c\Include\10.0.26100.0\km"
     $env:INCLUDE = "$km;$km\crt;$sdk\shared;$($vc.FullName)\include;$sdk\ucrt"
-    & "$bin\cl.exe" /nologo /c /TC /std:c17 /kernel /O2 /W3 /GS /D_AMD64_ /DAMD64 /D_KERNEL_MODE /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A000008 /Zp8 "$root\inspect.c"
+    & "$bin\cl.exe" /nologo /c /TC /std:c17 /kernel /O2 /W3 /GS /D_AMD64_ /DAMD64 /DNDIS630=1 /DNDIS_SUPPORT_NDIS6=1 /D_WIN32_WINNT=0x0A00 /DNTDDI_VERSION=0x0A000008 /Zp8 "$root\inspect.c"
     if ($LASTEXITCODE) { throw 'WFP compilation failed' }
     & "$bin\lib.exe" /nologo /out:ZiInspect.lib inspect.obj
     if ($LASTEXITCODE) { throw 'WFP library failed' }
