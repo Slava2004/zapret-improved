@@ -1,0 +1,18 @@
+name: WFP loopback lab
+on:
+  push:
+    branches: [codex/wfp-isolation-lab]
+    paths: ['tests/wfp/**', '.github/workflows/wfp-lab.yml']
+permissions:
+  contents: read
+jobs:
+  endpoints:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test two same-name executables with temporary loopback marker
+        shell: powershell
+        run: ./tests/wfp/run.ps1 -HostedMarker

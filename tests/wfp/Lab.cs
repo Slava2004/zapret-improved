@@ -1,0 +1,154 @@
+using System;
+using System.IO;
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using System.Collections.Generic;
+class Lab {
+ static int checks,blocked;
+ static BindingTable gate=new BindingTable();
+ static void Check(bool success,string what){
+    if(!success)throw new Exception("FAIL "+what);
+    checks++;
+ }
+ static string Read(Process p){
+    var r=p.StandardOutput.ReadLineAsync();
+    if(!r.Wait(4000)||r.Result==null)throw new IOException("Fixture unavailable");
+    if(r.Result.StartsWith("ERROR "))throw new IOException(r.Result);
+    return r.Result;
+ }
+ class Client:IDisposable {
+    Process p;
+    public int port;
+    public ulong endpoint;
+    public BindingTable.Binding binding;
+    public Client(string dir,int v,string proto,int port=0,int dest=0){
+        string path=Path.GetFullPath(Path.Combine(dir,"Game.exe"));
+        p=Process.Start(new ProcessStartInfo(path,v+" "+proto+" "+port+(dest==0?"":" "+dest)){
+           CreateNoWindow=true,UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true
+        });
+        try{
+            string[] parts=Read(p).Split(' ');
+            this.port=int.Parse(parts[0]);
+            endpoint=ulong.Parse(parts[1]);
+            var id=WfpIdentity.AppId(p.MainModule.FileName);
+            Check(id!=null && endpoint!=0,"identity available");
+            binding=gate.Open(endpoint,id);
+            Check(binding!=null,"endpoint conflict");
+        }catch{Dispose();throw;}
+    }
+    public void Send(int to){
+        p.StandardInput.WriteLine(to);
+        Check(ulong.Parse(Read(p))==endpoint,"endpoint changed during send");
+    }
+    public void Dispose(){
+        if(p==null)return;
+        gate.Close(binding);
+        try{p.StandardInput.Close();p.WaitForExit(3000);}finally{p.Dispose();p=null;}
+    }
+ }
+ static void Probe(int v,string proto){
+    bool tcp=proto=="tcp";
+    var ip=v==4?IPAddress.Loopback:IPAddress.IPv6Loopback;
+    using(var server=new Socket(ip.AddressFamily,tcp?SocketType.Stream:SocketType.Dgram,tcp?ProtocolType.Tcp:ProtocolType.Udp)){
+        server.Bind(new IPEndPoint(ip,0));
+        if(tcp)server.Listen(2);
+        int dest=((IPEndPoint)server.LocalEndPoint).Port;
+        int local;
+        using(var a=new Client("A",v,proto,0,tcp?dest:0))
+        using(var b=new Client("B",v,proto,tcp?0:a.port,tcp?dest:0)){
+            local=a.port;
+            Check(a.endpoint!=b.endpoint,"distinct endpoints");
+            Check(tcp || a.port==b.port,"shared UDP port");
+            Check(gate.Selected(a.binding,a.endpoint) && !gate.Selected(b.binding,b.endpoint),"only selected A");
+            Check(!gate.Selected(b.binding,a.endpoint) && !gate.Selected(a.binding,b.endpoint),"wrong association");
+            Console.WriteLine("IPv{0} {1} {2}: distinct ALE endpoints, selection OK",v,proto,tcp?"connected":"shared bind");
+            foreach(var client in new[]{a,b}){
+               Delivery(client,server,tcp,dest);
+            }
+            if(!tcp){
+                var old=b.binding;var ep=b.endpoint;b.Dispose();
+                Check(!gate.Selected(old,ep) && gate.Selected(a.binding,a.endpoint),"shared close");
+                a.Dispose();
+                using(var next=new Client("A",v,proto,local)){
+                    Check(!gate.Selected(old,ep) && !gate.Selected(old,next.endpoint) && gate.Selected(next.binding,next.endpoint),"rebind");
+                }
+            }
+        }
+        Console.WriteLine("IPv{0} {1} loopback delivery OK",v,proto);
+    }
+ }
+ static void BoundOnly(int v,string proto){
+    using(var a=new Client("A",v,proto))
+    using(var b=new Client("B",v,proto,proto=="udp"?a.port:0)){
+        Check(a.endpoint!=b.endpoint && gate.Selected(a.binding,a.endpoint) && !gate.Selected(b.binding,b.endpoint),"bind only");
+    }
+ }
+ static void Delivery(Client c,Socket server,bool tcp,int dest){
+    c.Send(dest);
+    if(!server.Poll(2000000,SelectMode.SelectRead))throw new TimeoutException("Loopback delivery timeout");
+    var rx=tcp?server.Accept():server;
+    try{
+        rx.ReceiveTimeout=2000;
+        var buf=new byte[8];int got=0;
+        do{int n=rx.Receive(buf,got,8-got,SocketFlags.None);if(n==0)break;got+=n;}while(tcp && got<8);
+        Check(got==8 && BitConverter.ToUInt64(buf,0)==c.endpoint,"fixture delivery");
+    }finally{if(tcp)rx.Dispose();}
+ }
+ static void MarkerCase(int v,bool tcp){
+    var ip=v==4?IPAddress.Loopback:IPAddress.IPv6Loopback;
+    string proto=tcp?"tcp":"udp";
+    using(var server=new Socket(ip.AddressFamily,tcp?SocketType.Stream:SocketType.Dgram,tcp?ProtocolType.Tcp:ProtocolType.Udp)){
+        server.Bind(new IPEndPoint(ip,0));
+        if(tcp)server.Listen(2);
+        int dest=((IPEndPoint)server.LocalEndPoint).Port;
+        using(var baseline=new Client("A",v,proto,0,tcp?dest:0))Delivery(baseline,server,tcp,dest);
+        using(new LoopbackMarker(v,dest))
+        using(var b=new Client("B",v,proto,0,tcp?dest:0)){
+            int shared=tcp?0:b.port;
+            Delivery(b,server,tcp,dest);
+            bool denied=false;
+            try{
+                using(var a=new Client("A",v,proto,shared,tcp?dest:0)){
+                    if(tcp)throw new Exception("Unexpected TCP connect");
+                    a.Send(dest);
+                    denied=!server.Poll(600000,SelectMode.SelectRead);
+                }
+            }catch(IOException e){if(e.Message!="ERROR AccessDenied")throw;denied=true;}
+            Check(denied,"A must be blocked by the test marker");
+            if(!tcp){
+                Delivery(b,server,false,dest);
+                b.Dispose();
+                using(var replacement=new Client("B",v,proto,shared))Delivery(replacement,server,false,dest);
+            }
+        }
+        using(var after=new Client("A",v,proto,0,tcp?dest:0))Delivery(after,server,tcp,dest);
+        Console.WriteLine("WFP AppId marker verified IPv{0} {1}: baseline, A blocked, B delivered, restored",v,proto);
+    }
+ }
+ static int Main(string[] args){
+    var a=WfpIdentity.AppId(Path.GetFullPath("A/Game.exe"));
+    var b=WfpIdentity.AppId(Path.GetFullPath("B/Game.exe"));
+    Check(a!=null && b!=null && a!=b,"two AppIds");
+    Check(WfpIdentity.AppId("Game.exe")==null,"reject filename");
+    gate.SetSelection(a);
+    var old=gate.Open(11,b);gate.Close(old);
+    var fresh=gate.Open(11,a);gate.Close(old);
+    Check(gate.Selected(fresh,11) && !gate.Selected(old,11),"recycled numeric ID");
+    Check(!gate.Selected(fresh,0) && !gate.Selected(null,11),"missing metadata");
+    Check(gate.Open(11,b)==null && !gate.Selected(fresh,11),"ambiguous owner");
+    gate.SetSelection(a);var x=gate.Open(12,a);gate.SetSelection(b);
+    Check(!gate.Selected(x,12),"selection revocation");
+    gate.SetSelection(a);
+    foreach(var v in new[]{4,6})foreach(var p in new[]{"tcp","udp"}){
+        BoundOnly(v,p);
+        Console.WriteLine("IPv{0} {1} bind only OK",v,p);
+        try{Probe(v,p);}catch(IOException e){blocked++;Console.WriteLine("INCOMPLETE "+e.Message);}
+        catch(TimeoutException e){blocked++;Console.WriteLine("INCOMPLETE "+e.Message);}catch(SocketException e){blocked++;Console.WriteLine("INCOMPLETE "+e.SocketErrorCode);}
+    }
+    if(args.Length==1 && args[0]=="--marker")foreach(var v in new[]{4,6})foreach(var tcp in new[]{true,false})MarkerCase(v,tcp);
+    Console.WriteLine("Assertions {0}, incomplete loopback cases {1}. No WFP driver attached.",checks,blocked);
+    return blocked==0?0:2;
+ }
+}
