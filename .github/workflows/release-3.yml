@@ -1,13 +1,13 @@
-name: Release 3.2.0
+name: Release 3.3.0
 on:
   push:
-    branches: [codex/settings-3.2]
+    branches: [codex/games-3.3]
     paths: ['.github/workflows/release-3.yml']
 permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'Slava2004/zapret-improved' && github.event.before == '11390f8e0abd6b65b2588be6e336011ec86a0f23'
+    if: github.repository == 'Slava2004/zapret-improved' && github.event.before == '60198a00d938acbc5deb2b7c0ed1b374b2d415b8'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,18 +25,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $notes = @'
-          ## Запрет 3.2.0 для Windows 10 и 11 x64
+          ## Запрет 3.3.0 для Windows 10 и 11 x64
 
-          **Новые настройки с боковым меню**. В «Основных» видны текущая стратегия и интервал проверок. Ссылка «Что нового» больше не перекрывает переключатель обновлений.
+          **Быстрый доступ к играм с главной панели**
 
-          - В «Сети» собраны DNS, пауза при VPN, запомненные сети и списки сайтов. При переходе между разделами введённые домены сохраняются до выхода из настроек.
-          - В «Стратегии» можно выбрать способ вручную, запустить подбор и поделиться кодом.
-          - В «Инструментах» доступны проверка пинга, обновление прокси Telegram, отчёт и восстановление.
-          - В «Переносе» можно сохранить настройки в файл и загрузить их на другом компьютере.
+          - Нажмите на строку «Игры», чтобы открыть список из вашей библиотеки. Избранные игры идут первыми.
+          - Нажмите на название игры, чтобы сразу перейти к её карточке и диагностике соединения.
+          - Для настройки общего режима игровых портов откройте «Порты и сайты…» в библиотеке.
 
-          Для установки скачайте **zapret-improved-setup.exe**. Если у вас версия 3.1, откройте «Система» → «Проверить и установить обновления». Архив **zapret-improved-update.zip** предназначен для встроенного обновления.
+          **Выбор карточки не включает обход.** Режим игровых портов действует на все приложения с подходящим трафиком. Изоляция по пути к EXE и экспериментальный драйвер WFP в эту версию не входят.
 
-          Интерфейс проверен в автономных тестах Windows при масштабе 100%, 125% и 150%.
+          Для установки скачайте **zapret-improved-setup.exe**. Для обновления из приложения откройте «Система» → «Проверить и установить обновления». Архив **zapret-improved-update.zip** предназначен для встроенного обновления.
           '@
-          gh release create v3.2.0 "$env:RELEASE_DIR/zapret-improved-setup.exe" "$env:RELEASE_DIR/zapret-improved-update.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Улучшенный запрет 3.2.0" --notes $notes
+          gh release create v3.3.0 "$env:RELEASE_DIR/zapret-improved-setup.exe" "$env:RELEASE_DIR/zapret-improved-update.zip" --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Улучшенный запрет 3.3.0" --notes $notes
           if ($LASTEXITCODE) { throw 'Release failed' }

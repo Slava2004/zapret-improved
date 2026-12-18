@@ -3,7 +3,7 @@ param([Parameter(Mandatory=$true)][string]$BuildDirectory)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 . (Join-Path $root 'improved\common.ps1')
-if ((Get-AppVersion $root) -ne '3.2.0') { throw 'Unexpected app version' }
+if ((Get-AppVersion $root) -ne '3.3.0') { throw 'Unexpected app version' }
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
 $packagePath = Join-Path $BuildDirectory $AppUpdateAsset
 $entries = @(Get-AppPackageFiles $root)
@@ -22,6 +22,6 @@ foreach ($rel in $entries) {
     $sourceHash = (Get-FileHash -LiteralPath (Join-Path $root $rel)).Hash
     if ((Get-FileHash -LiteralPath (Join-Path $expanded $rel)).Hash -ne $sourceHash) { throw "Mismatch $rel" }
 }
-if ((Get-AppVersion $expanded) -ne '3.2.0') { throw 'Incorrect package' }
+if ((Get-AppVersion $expanded) -ne '3.3.0') { throw 'Incorrect package' }
 Copy-Item -LiteralPath (Join-Path $BuildDirectory 'Setup.exe') -Destination (Join-Path $BuildDirectory 'zapret-improved-setup.exe')
 Write-Host "Verified $($entries.Count) files"
