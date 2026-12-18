@@ -66,9 +66,10 @@ static void test(int family, int protocol)
     printf("IPv%d protocol %d: forward, reverse, shared port, reuse, revocation OK\n",family,protocol);
 }
 
+int test_local_data(void);
 int main(int argc,char **argv)
 {
-    (void)argc;(void)argv;
+    if(argc==2 && !strcmp(argv[1],"--local-data")) return test_local_data();
     test_bridge(4,6);test_bridge(4,17);test_bridge(6,6);test_bridge(6,17);
     puts("Simulated WFP callbacks to native conntrack OK");
     test(4,6); test(4,17); test(6,6); test(6,17);

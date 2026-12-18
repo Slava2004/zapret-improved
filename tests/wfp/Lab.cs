@@ -6,6 +6,7 @@ using System.Net.Sockets;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 class Lab {
+ static string nativeProbe,selectedApp;
  static int checks,blocked;
  static BindingTable gate=new BindingTable();
  static void Check(bool success,string what){
@@ -65,14 +66,23 @@ class Lab {
             Check(!gate.Selected(b.binding,a.endpoint) && !gate.Selected(a.binding,b.endpoint),"wrong association");
             Console.WriteLine("IPv{0} {1} {2}: distinct ALE endpoints, selection OK",v,proto,tcp?"connected":"shared bind");
             foreach(var client in new[]{a,b}){
-               Delivery(client,server,tcp);
+               ulong observed=Delivery(client,server,tcp);
+               if(nativeProbe!=null) {
+                   NativeCheck(client,observed,v,tcp,dest,client==a);
+                   NativeCheck(client,client==a?b.endpoint:a.endpoint,v,tcp,dest,false);
+               }
             }
             if(!tcp){
                 var old=b.binding;var ep=b.endpoint;b.Dispose();
                 Check(!gate.Selected(old,ep) && gate.Selected(a.binding,a.endpoint),"shared close");
                 a.Dispose();
-                using(var next=new Client("A",v,proto,local)){
+                using(var next=new Client("A",v,proto,local,dest)){
                     Check(!gate.Selected(old,ep) && !gate.Selected(old,next.endpoint) && gate.Selected(next.binding,next.endpoint),"rebind");
+                    ulong observed=Delivery(next,server,false);
+                    if(nativeProbe!=null) {
+                        NativeCheck(next,observed,v,false,dest,true);
+                        if(ep!=observed)NativeCheck(next,ep,v,false,dest,false);
+                    }
                 }
             }
         }
@@ -85,15 +95,47 @@ class Lab {
         Check(a.endpoint!=b.endpoint && gate.Selected(a.binding,a.endpoint) && !gate.Selected(b.binding,b.endpoint),"bind only");
     }
  }
- static void Delivery(Client c,Socket server,bool tcp){
+ // Only our fixtures supply an endpoint marker. Never infer identity from arbitrary game data.
+ static void NativeCheck(Client c,ulong observed,int version,bool tcp,int dest,bool expect){
+    using(var p=Process.Start(new ProcessStartInfo(nativeProbe,"--local-data"){
+        CreateNoWindow=true,UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true
+    })){
+        using(var writer=new BinaryWriter(p.StandardInput.BaseStream)){
+            writer.Write((uint)version);
+            writer.Write((uint)(tcp?6:17));
+            writer.Write((uint)c.port);
+            writer.Write((uint)dest);
+            writer.Write(c.endpoint);
+            writer.Write(observed);
+            foreach(var id in new[]{selectedApp,c.binding.App}){
+                byte[] blob=Convert.FromBase64String(id);
+                writer.Write(blob.Length);
+                writer.Write(blob);
+            }
+        }
+        string actual=Read(p);
+        Check(p.WaitForExit(5000) && p.ExitCode==0 && actual==(expect?"selected":"unselected"),"native conntrack decision "+actual);
+        Console.WriteLine("Native IPv{0} {1} {2} {3}",version,tcp?"tcp":"udp",c.binding.App==selectedApp?"A":"B",observed==c.endpoint?actual:"mismatched marker rejected");
+    }
+ }
+ static ulong Delivery(Client c,Socket server,bool tcp){
     c.Send();
     if(!server.Poll(2000000,SelectMode.SelectRead))throw new TimeoutException("Loopback delivery timeout");
     var rx=tcp?server.Accept():server;
     try{
         rx.ReceiveTimeout=2000;
         var buf=new byte[8];int got=0;
-        do{int n=rx.Receive(buf,got,8-got,SocketFlags.None);if(n==0)break;got+=n;}while(tcp && got<8);
+        EndPoint sender=new IPEndPoint(IPAddress.Any,0);
+        if(tcp){
+            sender=rx.RemoteEndPoint;
+            do{int n=rx.Receive(buf,got,8-got,SocketFlags.None);if(n==0)break;got+=n;}while(got<8);
+        }else{
+            sender=new IPEndPoint(((IPEndPoint)server.LocalEndPoint).Address,0);
+            got=rx.ReceiveFrom(buf,ref sender);
+        }
+        Check(((IPEndPoint)sender).Port==c.port,"source port changed");
         Check(got==8 && BitConverter.ToUInt64(buf,0)==c.endpoint,"fixture delivery");
+        return BitConverter.ToUInt64(buf,0);
     }finally{if(tcp)rx.Dispose();}
  }
  static void MarkerCase(int v,bool tcp){
@@ -131,6 +173,9 @@ class Lab {
     var a=WfpIdentity.AppId(Path.GetFullPath("A/Game.exe"));
     var b=WfpIdentity.AppId(Path.GetFullPath("B/Game.exe"));
     Check(a!=null && b!=null && a!=b,"two AppIds");
+    selectedApp=a;
+    int probeArg=Array.IndexOf(args,"--native");
+    if(probeArg>=0)nativeProbe=args[probeArg+1];
     Check(WfpIdentity.AppId("Game.exe")==null,"reject filename");
     gate.SetSelection(a);
     var old=gate.Open(11,b);gate.Close(old);
@@ -141,7 +186,9 @@ class Lab {
     gate.SetSelection(a);var x=gate.Open(12,a);gate.SetSelection(b);
     Check(!gate.Selected(x,12),"selection revocation");
     gate.SetSelection(a);
-    foreach(var v in new[]{4,6})foreach(var p in new[]{"tcp","udp"}){
+    bool ipv4Only=Array.IndexOf(args,"--ipv4-only")>=0;
+    if(ipv4Only) Console.WriteLine("IPv4-only run requested. IPv6 not tested.");
+    foreach(var v in (ipv4Only?new[]{4}:new[]{4,6}))foreach(var p in new[]{"tcp","udp"}){
         BoundOnly(v,p);
         Console.WriteLine("IPv{0} {1} bind only OK",v,p);
         try{Probe(v,p);}catch(IOException e){blocked++;Console.WriteLine("INCOMPLETE "+e.Message);}
