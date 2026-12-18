@@ -1,0 +1,40 @@
+diff --git a/nfq2/conntrack.c b/nfq2/conntrack.c
+index e76fb8a..016ed6b 100644
+--- a/nfq2/conntrack.c
++++ b/nfq2/conntrack.c
+@@ -24,0 +25 @@ static void connswap(const t_conn *c, t_conn *c2)
++	c2->scope = c->scope;
+@@ -80,0 +82,12 @@ void ConntrackPoolInit(t_conntrack *p, time_t purge_interval, uint32_t timeout_s
++// Call after dissection, only with the context of this operation. If this
++// fails, the isolated game ingress must pass the packet through untouched.
++bool ConntrackBindScope(struct dissect *dis, const zi_scope *scope, uint64_t epoch, uint64_t flow, uint64_t endpoint)
++{
++    memset(&dis->scope, 0, sizeof(dis->scope));
++    if (!!dis->ip == !!dis->ip6 || !!dis->tcp == !!dis->udp) return false;
++    if (!zi_selected(scope, epoch, flow, endpoint, dis->ip ? 4 : 6,
++                     dis->tcp ? IPPROTO_TCP : IPPROTO_UDP)) return false;
++    dis->scope = *scope;
++    return true;
++}
++
+@@ -83,0 +97 @@ bool ConntrackExtractConn(t_conn *c, bool bReverse, const struct dissect *dis)
++	c->scope = dis->scope;
+@@ -122 +136 @@ static void ConntrackInitTrack(t_ctrack *t, const t_conn *conn)
+-	if (params.applist_present) // do not waste cpu if not
++	if (!conn->scope.generation && params.applist_present) // do not waste cpu if not
+diff --git a/nfq2/conntrack.h b/nfq2/conntrack.h
+index 4818693..0342129 100644
+--- a/nfq2/conntrack.h
++++ b/nfq2/conntrack.h
+@@ -39,0 +40 @@ typedef struct
++	zi_scope scope;
+@@ -108,0 +110 @@ bool ConntrackPoolDrop(t_conntrack *p, const struct dissect *dis);
++bool ConntrackBindScope(struct dissect *dis, const zi_scope *scope, uint64_t epoch, uint64_t flow, uint64_t endpoint);
+diff --git a/nfq2/darkmagic.h b/nfq2/darkmagic.h
+index 9df18c5..d8c8923 100644
+--- a/nfq2/darkmagic.h
++++ b/nfq2/darkmagic.h
+@@ -3,0 +4 @@
++#include "scope.h"
+@@ -192,0 +194 @@ struct dissect
++	zi_scope scope; // zero for ordinary untagged traffic

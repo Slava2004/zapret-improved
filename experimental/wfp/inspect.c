@@ -1,7 +1,11 @@
 // WDK x64 inspection component. No packet writes, pend, reinjection or IOCTLs.
 // Host supplies the callout IDs for the corresponding data layers after registration.
+#ifndef ZI_CALLBACK_TEST
 #include <ntddk.h>
 #include <fwpsk.h>
+#else
+#include "callback-fixture.h"
+#endif
 #include "scope.h"
 
 static KSPIN_LOCK lock;
@@ -146,3 +150,25 @@ void NTAPI ZiInspect(const FWPS_INCOMING_VALUES0 *v,const FWPS_INCOMING_METADATA
 const FWPS_CALLOUT_CLASSIFY_FN0 ZiFlowHandler=ZiEstablished;
 const FWPS_CALLOUT_CLASSIFY_FN0 ZiDataHandler=ZiInspect;
 const FWPS_CALLOUT_FLOW_DELETE_NOTIFY_FN0 ZiDeleteHandler=ZiDelete;
+
+#ifndef ZI_CALLBACK_TEST
+// Called at PASSIVE_LEVEL after both ALE callouts have been unregistered.
+// Never hold the slot lock across WFP calls: a deletion can be synchronous.
+void ZiDrain(void)
+{
+    for (unsigned i=0;i<ZI_CAPACITY;i++) {
+        KIRQL irql;
+        zi_scope s;
+        UINT16 layer;
+        KeAcquireSpinLock(&lock,&irql);
+        s=active.slots[i];
+        KeReleaseSpinLock(&lock,irql);
+        if (!s.generation) continue;
+        if (s.protocol==6)
+            layer=s.version==4?FWPS_LAYER_STREAM_V4:FWPS_LAYER_STREAM_V6;
+        else
+            layer=s.version==4?FWPS_LAYER_DATAGRAM_DATA_V4:FWPS_LAYER_DATAGRAM_DATA_V6;
+        FwpsFlowRemoveContext0(s.flow,layer,data_ids[data_index(layer)]);
+    }
+}
+#endif
